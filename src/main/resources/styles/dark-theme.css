@@ -1,0 +1,296 @@
+/* Main Application Styling */
+.main-container {
+    -fx-background-color: #1a1a1a;
+}
+
+/* Top Bar */
+.top-bar {
+    -fx-background-color: #252525;
+    -fx-border-color: #333333;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 5px;
+}
+
+/* Menu Bar */
+.menu-bar {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.menu {
+    -fx-background-color: transparent;
+    -fx-text-fill: #e0e0e0;
+    -fx-font-size: 13px;
+}
+
+.menu:hover {
+    -fx-background-color: #333333;
+}
+
+.menu-item {
+    -fx-background-color: #252525;
+    -fx-text-fill: #e0e0e0;
+    -fx-font-size: 12px;
+}
+
+.menu-item:hover {
+    -fx-background-color: #404040;
+}
+
+.context-menu {
+    -fx-background-color: #252525;
+    -fx-border-color: #404040;
+    -fx-border-width: 1;
+    -fx-border-radius: 3;
+}
+
+/* Back Button */
+.back-button {
+    -fx-background-color: #333333;
+    -fx-text-fill: #e0e0e0;
+    -fx-font-size: 13px;
+    -fx-padding: 5 15 5 15;
+    -fx-background-radius: 3;
+    -fx-border-radius: 3;
+    -fx-cursor: hand;
+}
+
+.back-button:hover {
+    -fx-background-color: #404040;
+}
+
+.back-button:pressed {
+    -fx-background-color: #505050;
+}
+
+/* Scroll Pane */
+.scroll-pane {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-border-color: transparent;
+}
+
+.scroll-pane > .viewport {
+    -fx-background-color: #1a1a1a;
+}
+
+.scroll-bar {
+    -fx-background-color: #252525;
+    -fx-border-color: transparent;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+}
+
+.scroll-bar .thumb {
+    -fx-background-color: #404040;
+    -fx-background-radius: 3;
+    -fx-border-radius: 3;
+}
+
+.scroll-bar .thumb:hover {
+    -fx-background-color: #505050;
+}
+
+.scroll-bar .increment-button,
+.scroll-bar .decrement-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+/* Grid View */
+.grid-view {
+    -fx-background-color: #1a1a1a;
+}
+
+/* Manga Card */
+.manga-card {
+    -fx-background-color: #252525;
+    -fx-background-radius: 5;
+    -fx-border-radius: 5;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.3), 5, 0, 0, 2);
+    -fx-cursor: hand;
+    -fx-padding: 5;
+}
+
+.manga-card:hover {
+    -fx-background-color: #2a2a2a;
+    -fx-effect: dropshadow(gaussian, rgba(100,100,255,0.3), 10, 0, 0, 3);
+}
+
+/* Cover Container */
+.cover-container {
+    -fx-background-color: #1a1a1a;
+    -fx-background-radius: 3;
+    -fx-border-radius: 3;
+    -fx-alignment: center;
+}
+
+/* Cover Image */
+.cover-image {
+    -fx-background-radius: 3;
+    -fx-border-radius: 3;
+}
+
+/* Edit Controls */
+.edit-controls {
+    -fx-background-color: rgba(0,0,0,0.7);
+    -fx-background-radius: 3;
+    -fx-padding: 3;
+}
+
+.edit-button,
+.delete-button {
+    -fx-background-color: rgba(255,255,255,0.1);
+    -fx-text-fill: white;
+    -fx-font-size: 14px;
+    -fx-min-width: 25;
+    -fx-min-height: 25;
+    -fx-max-width: 25;
+    -fx-max-height: 25;
+    -fx-background-radius: 3;
+    -fx-border-radius: 3;
+    -fx-cursor: hand;
+}
+
+.edit-button:hover {
+    -fx-background-color: rgba(100,150,255,0.5);
+}
+
+.delete-button:hover {
+    -fx-background-color: rgba(255,100,100,0.5);
+}
+
+/* Series Indicator */
+.series-indicator {
+    -fx-font-size: 24px;
+    -fx-text-fill: #ffd700;
+    -fx-background-color: rgba(0,0,0,0.6);
+    -fx-background-radius: 3;
+    -fx-padding: 2 5 2 5;
+}
+
+/* Manga Title */
+.manga-title {
+    -fx-text-fill: #e0e0e0;
+    -fx-font-size: 12px;
+    -fx-font-weight: normal;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+    -fx-padding: 5 3 3 3;
+}
+
+/* Dialogs */
+.dialog-pane {
+    -fx-background-color: #252525;
+}
+
+.dialog-pane .header-panel {
+    -fx-background-color: #303030;
+}
+
+.dialog-pane .content {
+    -fx-background-color: #252525;
+}
+
+.dialog-pane .label {
+    -fx-text-fill: #e0e0e0;
+}
+
+.dialog-pane .text-field {
+    -fx-background-color: #1a1a1a;
+    -fx-text-fill: #e0e0e0;
+    -fx-border-color: #404040;
+    -fx-border-radius: 3;
+    -fx-background-radius: 3;
+}
+
+.dialog-pane .button {
+    -fx-background-color: #333333;
+    -fx-text-fill: #e0e0e0;
+    -fx-background-radius: 3;
+    -fx-border-radius: 3;
+}
+
+.dialog-pane .button:hover {
+    -fx-background-color: #404040;
+}
+
+.dialog-pane .button:default {
+    -fx-background-color: #404080;
+}
+
+.dialog-pane .button:default:hover {
+    -fx-background-color: #5050a0;
+}
+
+/* Alert Dialogs */
+.alert {
+    -fx-background-color: #252525;
+}
+
+.alert .header-panel {
+    -fx-background-color: #303030;
+}
+
+.alert .content {
+    -fx-background-color: #252525;
+}
+
+.alert .label {
+    -fx-text-fill: #e0e0e0;
+}
+
+/* File Chooser (styled if possible) */
+.file-chooser {
+    -fx-background-color: #252525;
+}
+
+/* General Text Fields */
+.text-field {
+    -fx-background-color: #1a1a1a;
+    -fx-text-fill: #e0e0e0;
+    -fx-border-color: #404040;
+    -fx-border-radius: 3;
+    -fx-background-radius: 3;
+    -fx-prompt-text-fill: #707070;
+}
+
+.text-field:focused {
+    -fx-border-color: #5070a0;
+}
+
+/* General Buttons */
+.button {
+    -fx-background-color: #333333;
+    -fx-text-fill: #e0e0e0;
+    -fx-background-radius: 3;
+    -fx-border-radius: 3;
+    -fx-padding: 5 15 5 15;
+    -fx-cursor: hand;
+}
+
+.button:hover {
+    -fx-background-color: #404040;
+}
+
+.button:pressed {
+    -fx-background-color: #505050;
+}
+
+/* Labels */
+.label {
+    -fx-text-fill: #e0e0e0;
+}
+
+/* Grid Pane */
+.grid-pane {
+    -fx-background-color: transparent;
+    -fx-hgap: 10;
+    -fx-vgap: 10;
+}
+
+/* Separator */
+.separator .line {
+    -fx-border-color: #404040;
+    -fx-border-width: 1 0 0 0;
+}
