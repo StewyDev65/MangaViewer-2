@@ -15,6 +15,7 @@ import javafx.collections.ObservableList;
 
 import com.mangaviewer.model.*;
 import com.mangaviewer.view.MangaCard;
+import com.mangaviewer.view.MangaViewer;
 import com.mangaviewer.util.CBZHandler;
 
 import java.io.File;
@@ -280,8 +281,9 @@ public class LibraryController {
     }
 
     private void openManga(MangaItem manga) {
-        // This will be implemented for the actual manga viewer
-        System.out.println("Opening manga: " + manga.getTitle());
+        // Open the manga viewer
+        MangaViewer viewer = new MangaViewer(manga, primaryStage);
+        viewer.show();
     }
 
     private void clearLibrary() {

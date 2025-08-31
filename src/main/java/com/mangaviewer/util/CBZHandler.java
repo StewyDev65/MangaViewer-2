@@ -10,6 +10,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Enumeration;
+import java.util.List;
+import java.util.ArrayList;
 
 public class CBZHandler {
 
@@ -18,6 +20,9 @@ public class CBZHandler {
             "!0000_Cover.jpg",
             "!0000_Cover.jpeg",
             "!0000_Cover.png",
+            "!cover.jpg",
+            "!cover.jpeg",
+            "!cover.png",
             "cover.jpg",
             "cover.jpeg",
             "cover.png",
@@ -65,21 +70,22 @@ public class CBZHandler {
      * Find the first image file in the archive
      */
     private static ZipEntry findFirstImage(ZipFile zipFile) {
+        List<ZipEntry> imageEntries = new ArrayList<>();
         Enumeration<? extends ZipEntry> entries = zipFile.entries();
-        ZipEntry firstImage = null;
 
         while (entries.hasMoreElements()) {
             ZipEntry entry = entries.nextElement();
             String name = entry.getName().toLowerCase();
 
             if (!entry.isDirectory() && isImageFile(name)) {
-                if (firstImage == null || entry.getName().compareTo(firstImage.getName()) < 0) {
-                    firstImage = entry;
-                }
+                imageEntries.add(entry);
             }
         }
 
-        return firstImage;
+        // Sort entries alphanumerically to get the true "first" image
+        imageEntries.sort((a, b) -> compareAlphanumeric(a.getName(), b.getName()));
+
+        return imageEntries.isEmpty() ? null : imageEntries.get(0);
     }
 
     /**
@@ -199,5 +205,87 @@ public class CBZHandler {
             e.printStackTrace();
         }
         return null;
+    }
+
+    /**
+     * Extract all pages from CBZ file
+     */
+    public static List<Image> extractAllPages(File cbzFile) {
+        List<Image> pages = new ArrayList<>();
+
+        try (ZipFile zipFile = new ZipFile(cbzFile)) {
+            // Get all image entries and sort them
+            List<ZipEntry> imageEntries = new ArrayList<>();
+            Enumeration<? extends ZipEntry> entries = zipFile.entries();
+
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                if (!entry.isDirectory() && isImageFile(entry.getName().toLowerCase())) {
+                    imageEntries.add(entry);
+                }
+            }
+
+            // Sort entries by name (natural order for page sequence)
+            imageEntries.sort((a, b) -> {
+                String nameA = a.getName();
+                String nameB = b.getName();
+
+                // Extract numbers from filenames for proper numerical sorting
+                return compareAlphanumeric(nameA, nameB);
+            });
+
+            // Load images
+            for (ZipEntry entry : imageEntries) {
+                try (InputStream is = zipFile.getInputStream(entry)) {
+                    Image image = new Image(is);
+                    if (!image.isError()) {
+                        pages.add(image);
+                    }
+                } catch (Exception e) {
+                    System.err.println("Failed to load image: " + entry.getName());
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        return pages;
+    }
+
+    /**
+     * Compare strings with alphanumeric sorting (handles numbers properly)
+     */
+    private static int compareAlphanumeric(String s1, String s2) {
+        // Split strings into chunks of letters and numbers
+        String[] chunks1 = s1.split("(?<=\\D)(?=\\d)|(?<=\\d)(?=\\D)");
+        String[] chunks2 = s2.split("(?<=\\D)(?=\\d)|(?<=\\d)(?=\\D)");
+
+        int minLength = Math.min(chunks1.length, chunks2.length);
+
+        for (int i = 0; i < minLength; i++) {
+            String chunk1 = chunks1[i];
+            String chunk2 = chunks2[i];
+
+            // Check if both chunks are numbers
+            boolean isNum1 = chunk1.matches("\\d+");
+            boolean isNum2 = chunk2.matches("\\d+");
+
+            if (isNum1 && isNum2) {
+                // Compare as numbers
+                int num1 = Integer.parseInt(chunk1);
+                int num2 = Integer.parseInt(chunk2);
+                if (num1 != num2) {
+                    return num1 - num2;
+                }
+            } else {
+                // Compare as strings
+                int cmp = chunk1.compareTo(chunk2);
+                if (cmp != 0) {
+                    return cmp;
+                }
+            }
+        }
+
+        return chunks1.length - chunks2.length;
     }
 }

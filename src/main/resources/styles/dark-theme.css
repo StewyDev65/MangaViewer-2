@@ -294,3 +294,109 @@
     -fx-border-color: #404040;
     -fx-border-width: 1 0 0 0;
 }
+
+/* Manga Viewer Styles */
+.viewer-container {
+    -fx-background-color: #1a1a1a;
+}
+
+.viewer-area {
+    -fx-background-color: #1a1a1a;
+}
+
+.viewer-top-bar {
+    -fx-background-color: #252525;
+    -fx-border-color: #333333;
+    -fx-border-width: 0 0 1 0;
+}
+
+.viewer-bottom-bar {
+    -fx-background-color: #252525;
+    -fx-border-color: #333333;
+    -fx-border-width: 1 0 0 0;
+}
+
+.viewer-title {
+    -fx-text-fill: #e0e0e0;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+.page-indicator {
+    -fx-text-fill: #e0e0e0;
+    -fx-font-size: 14px;
+}
+
+.nav-button {
+    -fx-background-color: #333333;
+    -fx-text-fill: #e0e0e0;
+    -fx-font-size: 16px;
+    -fx-padding: 5 10 5 10;
+    -fx-background-radius: 3;
+    -fx-cursor: hand;
+}
+
+.nav-button:hover {
+    -fx-background-color: #404040;
+}
+
+.color-button,
+.fullscreen-button {
+    -fx-background-color: #333333;
+    -fx-text-fill: #e0e0e0;
+    -fx-font-size: 18px;
+    -fx-padding: 5 10 5 10;
+    -fx-background-radius: 3;
+    -fx-cursor: hand;
+}
+
+.color-button:hover,
+.fullscreen-button:hover {
+    -fx-background-color: #404040;
+}
+
+.page-slider {
+    -fx-control-inner-background: #252525;
+}
+
+.page-slider .track {
+    -fx-background-color: #333333;
+    -fx-background-radius: 3;
+}
+
+.page-slider .thumb {
+    -fx-background-color: #505050;
+    -fx-background-radius: 10;
+}
+
+.page-slider .thumb:hover {
+    -fx-background-color: #606060;
+}
+
+/* Tooltip styles */
+.tooltip {
+    -fx-background-color: #303030;
+    -fx-text-fill: #e0e0e0;
+    -fx-font-size: 11px;
+    -fx-background-radius: 3;
+    -fx-padding: 5;
+}
+
+/* Radio Button styles for color picker */
+.radio-button {
+    -fx-text-fill: #e0e0e0;
+}
+
+.radio-button .radio {
+    -fx-background-color: #252525;
+    -fx-border-color: #505050;
+    -fx-border-radius: 50%;
+}
+
+.radio-button:selected .radio {
+    -fx-background-color: #404080;
+}
+
+.radio-button:selected .dot {
+    -fx-background-color: #6080c0;
+}

@@ -25,20 +25,70 @@ public class MangaSeries extends MangaItem {
     }
 
     public void loadMangaFiles() {
+        if (mangaFiles == null) {
+            mangaFiles = FXCollections.observableArrayList();
+        }
         mangaFiles.clear();
+
         File[] files = seriesFolder.listFiles((dir, name) -> name.toLowerCase().endsWith(".cbz"));
 
         if (files != null) {
+            // Sort files alphanumerically
+            java.util.Arrays.sort(files, (a, b) -> {
+                return compareAlphanumeric(a.getName(), b.getName());
+            });
+
             for (File file : files) {
                 try {
                     MangaItem manga = new MangaItem(file);
-                    manga.setCoverImage(CBZHandler.extractCover(file));
+                    Image cover = CBZHandler.extractCover(file);
+                    if (cover != null) {
+                        manga.setCoverImage(cover);
+                        // Save cover path for persistence
+                        File tempCover = CBZHandler.extractCoverToTemp(file);
+                        if (tempCover != null) {
+                            manga.setCoverImagePath(tempCover.getAbsolutePath());
+                        }
+                    }
                     mangaFiles.add(manga);
                 } catch (Exception e) {
                     e.printStackTrace();
                 }
             }
         }
+    }
+
+    /**
+     * Compare strings with alphanumeric sorting
+     */
+    private int compareAlphanumeric(String s1, String s2) {
+        String[] chunks1 = s1.split("(?<=\\D)(?=\\d)|(?<=\\d)(?=\\D)");
+        String[] chunks2 = s2.split("(?<=\\D)(?=\\d)|(?<=\\d)(?=\\D)");
+
+        int minLength = Math.min(chunks1.length, chunks2.length);
+
+        for (int i = 0; i < minLength; i++) {
+            String chunk1 = chunks1[i];
+            String chunk2 = chunks2[i];
+
+            boolean isNum1 = chunk1.matches("\\d+");
+            boolean isNum2 = chunk2.matches("\\d+");
+
+            if (isNum1 && isNum2) {
+                int num1 = Integer.parseInt(chunk1);
+                int num2 = Integer.parseInt(chunk2);
+                if (num1 != num2) {
+                    return num1 - num2;
+                }
+            } else {
+                int cmp = chunk1.compareTo(chunk2);
+                if (cmp != 0) {
+                    return cmp;
+                }
+            }
+        }
+
+        return chunks1.length - chunks2.length;
     }
 
     public void setCoverImage(File coverFile) {
