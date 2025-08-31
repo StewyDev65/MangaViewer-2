@@ -7,6 +7,7 @@ import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.*;
 import javafx.stage.Stage;
@@ -27,14 +28,25 @@ public class MangaViewer {
 
     private BorderPane mainPane;
     private StackPane viewArea;
+    private HBox pageContainer;
     private ImageView pageView;
+    private ImageView pageViewLeft;  // For 2-page mode
+    private ImageView pageViewRight; // For 2-page mode
     private Label pageIndicator;
     private Button backButton;
     private Button colorButton;
+    private Button pageModeButton;
+    private HBox topBar;
+    private HBox bottomBar;
+    private Slider pageSlider;
 
     private static final String PREF_BG_COLOR = "viewer_bg_color";
+    private static final String PREF_TWO_PAGE = "viewer_two_page";
+    private static final String PREF_PAGE_BUFFER = "viewer_page_buffer";
     private Preferences prefs = Preferences.userNodeForPackage(MangaViewer.class);
     private String currentBgColor;
+    private boolean twoPageMode;
+    private boolean pageBuffer; // Shifts pages by 1 in two-page mode
 
     public MangaViewer(MangaItem manga, Stage parentStage) {
         this.manga = manga;
@@ -42,8 +54,10 @@ public class MangaViewer {
         this.viewerStage.initOwner(parentStage);
         this.viewerStage.initModality(Modality.APPLICATION_MODAL);
 
-        // Load saved background color
+        // Load saved preferences
         currentBgColor = prefs.get(PREF_BG_COLOR, "#1a1a1a");
+        twoPageMode = prefs.getBoolean(PREF_TWO_PAGE, false);
+        pageBuffer = prefs.getBoolean(PREF_PAGE_BUFFER, false);
 
         loadPages();
         initializeViewer();
@@ -62,7 +76,7 @@ public class MangaViewer {
         mainPane.getStyleClass().add("viewer-container");
 
         // Create top bar
-        HBox topBar = createTopBar();
+        topBar = createTopBar();
         mainPane.setTop(topBar);
 
         // Create view area
@@ -71,15 +85,13 @@ public class MangaViewer {
         viewArea.setStyle("-fx-background-color: " + currentBgColor + ";");
         viewArea.setAlignment(Pos.CENTER);
 
-        // Create page view
-        pageView = new ImageView();
-        pageView.setPreserveRatio(true);
-        pageView.setSmooth(true);
-        pageView.getStyleClass().add("page-view");
+        // Create page container
+        pageContainer = new HBox();
+        pageContainer.setAlignment(Pos.CENTER);
+        pageContainer.setSpacing(0);
 
-        // Bind page view size to container
-        pageView.fitWidthProperty().bind(viewArea.widthProperty().multiply(0.95));
-        pageView.fitHeightProperty().bind(viewArea.heightProperty().multiply(0.95));
+        // Create page views
+        setupPageViews();
 
         // Add click areas for navigation
         Region leftClickArea = new Region();
@@ -102,37 +114,43 @@ public class MangaViewer {
             }
         });
 
-        // Stack pane with click areas and page
+        // Stack pane with click areas and page container
         HBox clickContainer = new HBox();
         clickContainer.setAlignment(Pos.CENTER);
-        clickContainer.getChildren().addAll(leftClickArea, pageView, rightClickArea);
-        HBox.setHgrow(pageView, Priority.ALWAYS);
+        clickContainer.getChildren().addAll(leftClickArea, pageContainer, rightClickArea);
+        HBox.setHgrow(pageContainer, Priority.ALWAYS);
 
         viewArea.getChildren().add(clickContainer);
         mainPane.setCenter(viewArea);
 
         // Create bottom bar with page indicator
-        HBox bottomBar = createBottomBar();
+        bottomBar = createBottomBar();
         mainPane.setBottom(bottomBar);
 
         // Display first page
         displayPage(0);
 
         // Create scene
-        Scene scene = new Scene(mainPane, 1000, 700);
+        Scene scene = new Scene(mainPane, 1200, 800);
         scene.getStylesheets().add(getClass().getResource("/styles/dark-theme.css").toExternalForm());
 
-        // Add keyboard controls
-        scene.setOnKeyPressed(e -> {
+        // Add keyboard controls - using KEY_PRESSED for better response
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             KeyCode code = e.getCode();
-            if (code == KeyCode.SPACE || code == KeyCode.LEFT || code == KeyCode.A) {
+
+            if (viewerStage.isFullScreen() && code == KeyCode.ESCAPE) {
+                // Exit fullscreen instead of closing
+                viewerStage.setFullScreen(false);
+                e.consume(); // Prevent default ESC behavior
+            } else if (code == KeyCode.SPACE || code == KeyCode.LEFT || code == KeyCode.A) {
                 nextPage();
+                e.consume();
             } else if (code == KeyCode.RIGHT || code == KeyCode.D) {
                 previousPage();
-            } else if (code == KeyCode.ESCAPE) {
-                close();
+                e.consume();
             } else if (code == KeyCode.F) {
                 toggleFullscreen();
+                e.consume();
             }
         });
 
@@ -141,6 +159,62 @@ public class MangaViewer {
         viewerStage.setScene(scene);
         viewerStage.setMinWidth(600);
         viewerStage.setMinHeight(400);
+
+        // Handle fullscreen changes
+        viewerStage.fullScreenProperty().addListener((obs, wasFullScreen, isFullScreen) -> {
+            if (isFullScreen) {
+                // Hide UI elements in fullscreen
+                topBar.setVisible(false);
+                topBar.setManaged(false);
+                bottomBar.setVisible(false);
+                bottomBar.setManaged(false);
+            } else {
+                // Show UI elements when not fullscreen
+                topBar.setVisible(true);
+                topBar.setManaged(true);
+                bottomBar.setVisible(true);
+                bottomBar.setManaged(true);
+            }
+        });
+    }
+
+    private void setupPageViews() {
+        pageContainer.getChildren().clear();
+
+        if (twoPageMode) {
+            // Two-page mode - manga style (right to left)
+            pageViewRight = new ImageView();
+            pageViewRight.setPreserveRatio(true);
+            pageViewRight.setSmooth(true);
+            pageViewRight.getStyleClass().add("page-view");
+
+            pageViewLeft = new ImageView();
+            pageViewLeft.setPreserveRatio(true);
+            pageViewLeft.setSmooth(true);
+            pageViewLeft.getStyleClass().add("page-view");
+
+            // Bind sizes for two-page mode
+            pageViewRight.fitWidthProperty().bind(viewArea.widthProperty().multiply(0.47));
+            pageViewRight.fitHeightProperty().bind(viewArea.heightProperty().multiply(0.95));
+            pageViewLeft.fitWidthProperty().bind(viewArea.widthProperty().multiply(0.47));
+            pageViewLeft.fitHeightProperty().bind(viewArea.heightProperty().multiply(0.95));
+
+            // Add in manga order (right to left)
+            pageContainer.getChildren().addAll(pageViewLeft, pageViewRight);
+            pageContainer.setSpacing(10);
+        } else {
+            // Single page mode
+            pageView = new ImageView();
+            pageView.setPreserveRatio(true);
+            pageView.setSmooth(true);
+            pageView.getStyleClass().add("page-view");
+
+            // Bind page view size to container
+            pageView.fitWidthProperty().bind(viewArea.widthProperty().multiply(0.95));
+            pageView.fitHeightProperty().bind(viewArea.heightProperty().multiply(0.95));
+
+            pageContainer.getChildren().add(pageView);
+        }
     }
 
     private HBox createTopBar() {
@@ -165,6 +239,12 @@ public class MangaViewer {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
+        // Page mode toggle button
+        pageModeButton = new Button(twoPageMode ? "📖" : "📄");
+        pageModeButton.getStyleClass().add("page-mode-button");
+        pageModeButton.setTooltip(new Tooltip("Toggle 1/2 page view"));
+        pageModeButton.setOnAction(e -> showPageModeDialog());
+
         // Background color button
         colorButton = new Button("🎨");
         colorButton.getStyleClass().add("color-button");
@@ -177,7 +257,7 @@ public class MangaViewer {
         fullscreenButton.setTooltip(new Tooltip("Toggle fullscreen (F)"));
         fullscreenButton.setOnAction(e -> toggleFullscreen());
 
-        topBar.getChildren().addAll(backButton, titleLabel, spacer, colorButton, fullscreenButton);
+        topBar.getChildren().addAll(backButton, titleLabel, spacer, pageModeButton, colorButton, fullscreenButton);
 
         return topBar;
     }
@@ -205,15 +285,27 @@ public class MangaViewer {
         nextButton.setOnAction(e -> nextPage());
 
         // Page slider
-        Slider pageSlider = new Slider(1, pages.size(), 1);
+        pageSlider = new Slider(1, pages.size(), 1);
         pageSlider.getStyleClass().add("page-slider");
         pageSlider.setPrefWidth(300);
-        pageSlider.setBlockIncrement(1);
+        pageSlider.setBlockIncrement(twoPageMode ? 2 : 1);
         pageSlider.setMajorTickUnit(1);
         pageSlider.setMinorTickCount(0);
         pageSlider.setSnapToTicks(true);
         pageSlider.valueProperty().addListener((obs, oldVal, newVal) -> {
-            displayPage(newVal.intValue() - 1);
+            if (!oldVal.equals(newVal)) {
+                int targetIndex = newVal.intValue() - 1;
+                // In two-page mode, snap to appropriate spread start
+                if (twoPageMode && !pageBuffer) {
+                    targetIndex = (targetIndex / 2) * 2;
+                } else if (twoPageMode && pageBuffer && targetIndex > 0) {
+                    // With buffer, snap to proper spread boundaries
+                    if (targetIndex > 1) {
+                        targetIndex = ((targetIndex - 1) / 2) * 2 + 1;
+                    }
+                }
+                displayPage(targetIndex);
+            }
         });
 
         bottomBar.getChildren().addAll(prevButton, pageIndicator, nextButton,
@@ -228,29 +320,207 @@ public class MangaViewer {
         }
 
         currentPageIndex = index;
-        pageView.setImage(pages.get(index));
-        pageIndicator.setText(String.format("Page %d / %d", index + 1, pages.size()));
 
-        // Update slider if exists
-        Scene scene = viewerStage.getScene();
-        if (scene != null) {
-            Slider slider = (Slider) scene.lookup(".page-slider");
-            if (slider != null) {
-                slider.setValue(index + 1);
+        if (twoPageMode) {
+            // Two-page mode
+            int leftIndex, rightIndex;
+
+            if (pageBuffer) {
+                // With buffer: first page alone, then pairs shifted by 1
+                if (index == 0) {
+                    // First page displays alone on the right
+                    rightIndex = 0;
+                    leftIndex = -1; // No left page
+                } else {
+                    // Adjust index to account for buffer
+                    // Pages display as: [0 alone], [1-2], [3-4], [5-6], etc.
+                    int adjustedIndex = index - 1;
+                    if (adjustedIndex % 2 == 0) {
+                        rightIndex = index;
+                        leftIndex = index + 1;
+                    } else {
+                        rightIndex = index - 1;
+                        leftIndex = index;
+                        currentPageIndex = index - 1; // Adjust to start of spread
+                    }
+                }
+            } else {
+                // Without buffer: normal two-page spread [0-1], [2-3], [4-5], etc.
+                if (index % 2 == 0) {
+                    rightIndex = index;
+                    leftIndex = index + 1;
+                } else {
+                    rightIndex = index - 1;
+                    leftIndex = index;
+                    currentPageIndex = index - 1; // Adjust to even page
+                }
             }
+
+            // Set right page (first in reading order)
+            if (rightIndex >= 0 && rightIndex < pages.size()) {
+                pageViewRight.setImage(pages.get(rightIndex));
+            } else {
+                pageViewRight.setImage(null);
+            }
+
+            // Set left page (second in reading order)
+            if (leftIndex >= 0 && leftIndex < pages.size()) {
+                pageViewLeft.setImage(pages.get(leftIndex));
+            } else {
+                pageViewLeft.setImage(null);
+            }
+
+            // Update indicator for two-page mode
+            if (leftIndex >= 0 && leftIndex < pages.size()) {
+                pageIndicator.setText(String.format("Pages %d-%d / %d",
+                        rightIndex + 1, leftIndex + 1, pages.size()));
+            } else {
+                pageIndicator.setText(String.format("Page %d / %d",
+                        rightIndex + 1, pages.size()));
+            }
+        } else {
+            // Single page mode
+            pageView.setImage(pages.get(index));
+            pageIndicator.setText(String.format("Page %d / %d", index + 1, pages.size()));
+        }
+
+        // Update slider
+        if (pageSlider != null) {
+            pageSlider.setValue(currentPageIndex + 1);
         }
     }
 
     private void nextPage() {
-        if (currentPageIndex < pages.size() - 1) {
-            displayPage(currentPageIndex + 1);
+        if (twoPageMode) {
+            // In two-page mode, advance by 2 pages
+            if (pageBuffer && currentPageIndex == 0) {
+                // Special case: moving from cover page to first spread
+                displayPage(1);
+            } else {
+                // Normal two-page advance
+                if (currentPageIndex < pages.size() - 2) {
+                    displayPage(currentPageIndex + 2);
+                } else if (currentPageIndex < pages.size() - 1) {
+                    displayPage(pages.size() - 1);
+                }
+            }
+        } else {
+            if (currentPageIndex < pages.size() - 1) {
+                displayPage(currentPageIndex + 1);
+            }
         }
     }
 
     private void previousPage() {
-        if (currentPageIndex > 0) {
-            displayPage(currentPageIndex - 1);
+        if (twoPageMode) {
+            // In two-page mode, go back by 2 pages
+            if (pageBuffer && currentPageIndex == 1) {
+                // Special case: moving back to cover page
+                displayPage(0);
+            } else {
+                // Normal two-page retreat
+                if (currentPageIndex >= 2) {
+                    displayPage(currentPageIndex - 2);
+                } else if (currentPageIndex > 0) {
+                    displayPage(0);
+                }
+            }
+        } else {
+            if (currentPageIndex > 0) {
+                displayPage(currentPageIndex - 1);
+            }
         }
+    }
+
+    private void showPageModeDialog() {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Page View Settings");
+        dialog.setHeaderText("Configure page display mode");
+        dialog.initOwner(viewerStage);
+
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(20));
+
+        // Page mode toggle
+        ToggleGroup modeGroup = new ToggleGroup();
+        RadioButton singlePageRb = new RadioButton("Single Page");
+        RadioButton twoPageRb = new RadioButton("Two Page (Manga Style)");
+        singlePageRb.setToggleGroup(modeGroup);
+        twoPageRb.setToggleGroup(modeGroup);
+
+        if (twoPageMode) {
+            twoPageRb.setSelected(true);
+        } else {
+            singlePageRb.setSelected(true);
+        }
+
+        // Page buffer checkbox (only for two-page mode)
+        CheckBox bufferCheckbox = new CheckBox("Show cover alone (shift page pairs by 1)");
+        bufferCheckbox.setSelected(pageBuffer);
+        bufferCheckbox.setDisable(!twoPageMode);
+
+        // Enable/disable buffer based on mode selection
+        modeGroup.selectedToggleProperty().addListener((obs, old, newVal) -> {
+            bufferCheckbox.setDisable(newVal == singlePageRb);
+        });
+
+        // Info label
+        Label infoLabel = new Label("Two-page mode displays pages right-to-left (manga style).\n" +
+                "Page buffer shows the first page (cover) alone, then pairs pages 1-2, 3-4, etc.");
+        infoLabel.setWrapText(true);
+        infoLabel.setStyle("-fx-text-fill: #a0a0a0; -fx-font-size: 11px;");
+
+        grid.add(new Label("Display Mode:"), 0, 0);
+        grid.add(singlePageRb, 1, 0);
+        grid.add(twoPageRb, 1, 1);
+        grid.add(new Separator(), 0, 2, 2, 1);
+        grid.add(bufferCheckbox, 0, 3, 2, 1);
+        grid.add(new Separator(), 0, 4, 2, 1);
+        grid.add(infoLabel, 0, 5, 2, 1);
+
+        dialog.getDialogPane().setContent(grid);
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+
+        dialog.showAndWait().ifPresent(result -> {
+            if (result == ButtonType.OK) {
+                boolean newTwoPageMode = twoPageRb.isSelected();
+                boolean newPageBuffer = bufferCheckbox.isSelected();
+
+                if (newTwoPageMode != twoPageMode || newPageBuffer != pageBuffer) {
+                    twoPageMode = newTwoPageMode;
+                    pageBuffer = newPageBuffer;
+
+                    // Save preferences
+                    prefs.putBoolean(PREF_TWO_PAGE, twoPageMode);
+                    prefs.putBoolean(PREF_PAGE_BUFFER, pageBuffer);
+
+                    // Update button icon
+                    pageModeButton.setText(twoPageMode ? "📖" : "📄");
+
+                    // Rebuild page views
+                    setupPageViews();
+
+                    // Update slider settings
+                    pageSlider.setBlockIncrement(twoPageMode ? 2 : 1);
+
+                    // Adjust current page index for new mode
+                    if (twoPageMode && !pageBuffer) {
+                        // Snap to even page for normal two-page mode
+                        currentPageIndex = (currentPageIndex / 2) * 2;
+                    } else if (twoPageMode && pageBuffer && currentPageIndex > 0) {
+                        // Snap to proper spread boundary with buffer
+                        if (currentPageIndex > 1) {
+                            currentPageIndex = ((currentPageIndex - 1) / 2) * 2 + 1;
+                        }
+                    }
+
+                    // Refresh display
+                    displayPage(currentPageIndex);
+                }
+            }
+        });
     }
 
     private void showColorPicker() {

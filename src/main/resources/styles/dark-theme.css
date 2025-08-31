@@ -341,7 +341,8 @@
 }
 
 .color-button,
-.fullscreen-button {
+.fullscreen-button,
+.page-mode-button {
     -fx-background-color: #333333;
     -fx-text-fill: #e0e0e0;
     -fx-font-size: 18px;
@@ -351,7 +352,8 @@
 }
 
 .color-button:hover,
-.fullscreen-button:hover {
+.fullscreen-button:hover,
+.page-mode-button:hover {
     -fx-background-color: #404040;
 }
 
@@ -399,4 +401,23 @@
 
 .radio-button:selected .dot {
     -fx-background-color: #6080c0;
+}
+
+/* Checkbox styles */
+.check-box {
+    -fx-text-fill: #e0e0e0;
+}
+
+.check-box .box {
+    -fx-background-color: #252525;
+    -fx-border-color: #505050;
+    -fx-border-radius: 2;
+}
+
+.check-box:selected .box {
+    -fx-background-color: #404080;
+}
+
+.check-box:selected .mark {
+    -fx-background-color: #a0c0ff;
 }
