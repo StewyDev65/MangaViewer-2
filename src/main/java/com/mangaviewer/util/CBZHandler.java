@@ -1,7 +1,9 @@
 package com.mangaviewer.util;
 
 import javafx.scene.image.Image;
+import com.mangaviewer.model.PageInfo;
 import java.io.*;
+import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
@@ -9,9 +11,6 @@ import java.util.zip.ZipOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.Enumeration;
-import java.util.List;
-import java.util.ArrayList;
 
 public class CBZHandler {
 
@@ -33,6 +32,9 @@ public class CBZHandler {
             "01.jpeg",
             "01.png"
     };
+
+    // Threshold for detecting double-page spreads
+    private static final double SPREAD_RATIO_THRESHOLD = 1.5; // Spreads are typically 1.5x wider than standard
 
     /**
      * Extract cover image from CBZ file (uses caching)
@@ -298,10 +300,22 @@ public class CBZHandler {
     }
 
     /**
-     * Extract all pages from CBZ file
+     * Extract all pages from CBZ file (backward compatibility)
      */
     public static List<Image> extractAllPages(File cbzFile) {
-        List<Image> pages = new ArrayList<>();
+        List<PageInfo> pageInfos = extractAllPagesWithInfo(cbzFile);
+        List<Image> images = new ArrayList<>();
+        for (PageInfo info : pageInfos) {
+            images.add(info.getImage());
+        }
+        return images;
+    }
+
+    /**
+     * Extract all pages from CBZ file with page information and spread detection
+     */
+    public static List<PageInfo> extractAllPagesWithInfo(File cbzFile) {
+        List<PageInfo> pages = new ArrayList<>();
 
         try (ZipFile zipFile = new ZipFile(cbzFile)) {
             // Get all image entries and sort them
@@ -316,30 +330,73 @@ public class CBZHandler {
             }
 
             // Sort entries by name (natural order for page sequence)
-            imageEntries.sort((a, b) -> {
-                String nameA = a.getName();
-                String nameB = b.getName();
+            imageEntries.sort((a, b) -> compareAlphanumeric(a.getName(), b.getName()));
 
-                // Extract numbers from filenames for proper numerical sorting
-                return compareAlphanumeric(nameA, nameB);
-            });
-
-            // Load images
+            // Load images and create PageInfo objects
+            int index = 0;
             for (ZipEntry entry : imageEntries) {
                 try (InputStream is = zipFile.getInputStream(entry)) {
                     Image image = new Image(is);
                     if (!image.isError()) {
-                        pages.add(image);
+                        PageInfo pageInfo = new PageInfo(image, index);
+                        pages.add(pageInfo);
+                        index++;
                     }
                 } catch (Exception e) {
                     System.err.println("Failed to load image: " + entry.getName());
                 }
             }
+
+            // Analyze aspect ratios to detect double-page spreads
+            detectDoubleSpreads(pages);
+
         } catch (Exception e) {
             e.printStackTrace();
         }
 
         return pages;
+    }
+
+    /**
+     * Analyze pages to detect double-page spreads based on aspect ratio
+     */
+    private static void detectDoubleSpreads(List<PageInfo> pages) {
+        if (pages.isEmpty()) return;
+
+        // Calculate aspect ratios and find the median
+        List<Double> aspectRatios = new ArrayList<>();
+        for (PageInfo page : pages) {
+            aspectRatios.add(page.getAspectRatio());
+        }
+
+        // Sort to find median aspect ratio (most common for standard pages)
+        Collections.sort(aspectRatios);
+        double medianRatio = aspectRatios.get(aspectRatios.size() / 2);
+
+        // Also calculate the average excluding outliers
+        double sum = 0;
+        int count = 0;
+        for (double ratio : aspectRatios) {
+            // Exclude obvious spreads from average calculation
+            if (ratio < medianRatio * 1.3) {
+                sum += ratio;
+                count++;
+            }
+        }
+        double standardRatio = count > 0 ? sum / count : medianRatio;
+
+        // Mark pages as double spreads if their aspect ratio is significantly wider
+        for (PageInfo page : pages) {
+            double ratio = page.getAspectRatio();
+            // A spread is typically at least 1.5x wider than a standard page
+            // But we'll be a bit conservative to avoid false positives
+            if (ratio > standardRatio * SPREAD_RATIO_THRESHOLD) {
+                page.setDoubleSpread(true);
+                System.out.println("Detected double-page spread at index " + page.getOriginalIndex() +
+                        " (ratio: " + String.format("%.2f", ratio) + " vs standard: " +
+                        String.format("%.2f", standardRatio) + ")");
+            }
+        }
     }
 
     /**
