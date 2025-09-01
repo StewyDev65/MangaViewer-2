@@ -272,17 +272,24 @@ public class MangaViewer {
         currentZoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
 
         if (twoPageMode && !currentlyShowingSpread) {
-            // Handle two-page mode
-            if (pageViewLeft != null) {
-                pageViewLeft.setScaleX(currentZoomLevel);
-                pageViewLeft.setScaleY(currentZoomLevel);
+            // Handle two-page mode - apply zoom to the container instead of individual images
+            pageContainer.setScaleX(currentZoomLevel);
+            pageContainer.setScaleY(currentZoomLevel);
+
+            // Adjust translation for zoom pivot point
+            if (pivotX != 0 || pivotY != 0) {
+                double deltaZoom = currentZoomLevel / (currentZoomLevel / zoom);
+                imageTranslateX += pivotX * (1 - deltaZoom);
+                imageTranslateY += pivotY * (1 - deltaZoom);
             }
-            if (pageViewRight != null) {
-                pageViewRight.setScaleX(currentZoomLevel);
-                pageViewRight.setScaleY(currentZoomLevel);
-            }
+
+            // Clamp and apply translation to container
+            clampTranslationForTwoPage();
+            pageContainer.setTranslateX(imageTranslateX);
+            pageContainer.setTranslateY(imageTranslateY);
+
         } else {
-            // Single page mode or spread
+            // Single page mode or spread - apply to individual image
             ImageView activeView = getCurrentImageView();
             if (activeView != null) {
                 activeView.setScaleX(currentZoomLevel);
@@ -398,17 +405,10 @@ public class MangaViewer {
 
     private void applyTranslationWithClamping() {
         if (twoPageMode && !currentlyShowingSpread) {
-            // Handle two-page mode
-            if (pageViewLeft != null) {
-                clampTranslation(pageViewLeft);
-                pageViewLeft.setTranslateX(imageTranslateX);
-                pageViewLeft.setTranslateY(imageTranslateY);
-            }
-            if (pageViewRight != null) {
-                clampTranslation(pageViewRight);
-                pageViewRight.setTranslateX(imageTranslateX);
-                pageViewRight.setTranslateY(imageTranslateY);
-            }
+            // Handle two-page mode - apply to container
+            clampTranslationForTwoPage();
+            pageContainer.setTranslateX(imageTranslateX);
+            pageContainer.setTranslateY(imageTranslateY);
         } else {
             // Single page mode or spread
             ImageView activeView = getCurrentImageView();
@@ -418,6 +418,30 @@ public class MangaViewer {
                 activeView.setTranslateY(imageTranslateY);
             }
         }
+    }
+
+    private void clampTranslationForTwoPage() {
+        if (pageContainer == null) return;
+
+        // Get the container's bounds when scaled
+        double containerWidth = pageContainer.getBoundsInLocal().getWidth();
+        double containerHeight = pageContainer.getBoundsInLocal().getHeight();
+
+        // Apply zoom scaling to get actual displayed size
+        double scaledWidth = containerWidth * currentZoomLevel;
+        double scaledHeight = containerHeight * currentZoomLevel;
+
+        // Get viewport dimensions
+        double viewportWidth = viewArea.getWidth();
+        double viewportHeight = viewArea.getHeight();
+
+        // Calculate maximum translation to keep content visible
+        double maxTranslateX = Math.max(0, (scaledWidth - viewportWidth) / 2);
+        double maxTranslateY = Math.max(0, (scaledHeight - viewportHeight) / 2);
+
+        // Clamp translation
+        imageTranslateX = Math.max(-maxTranslateX, Math.min(maxTranslateX, imageTranslateX));
+        imageTranslateY = Math.max(-maxTranslateY, Math.min(maxTranslateY, imageTranslateY));
     }
 
     private void clampTranslation(ImageView imageView) {
@@ -443,6 +467,12 @@ public class MangaViewer {
     private void resetTranslation() {
         imageTranslateX = 0;
         imageTranslateY = 0;
+
+        // Reset container translation for two-page mode
+        if (pageContainer != null) {
+            pageContainer.setTranslateX(0);
+            pageContainer.setTranslateY(0);
+        }
 
         // Apply to all image views
         if (pageView != null) {
@@ -551,9 +581,15 @@ public class MangaViewer {
     private void setupPageViews() {
         pageContainer.getChildren().clear();
 
-        // Reset zoom when changing page layout
+        // Reset zoom and translation when changing page layout
         currentZoomLevel = 1.0;
         resetTranslation();
+
+        // Reset container transformations
+        pageContainer.setScaleX(1.0);
+        pageContainer.setScaleY(1.0);
+        pageContainer.setTranslateX(0);
+        pageContainer.setTranslateY(0);
 
         if (twoPageMode) {
             // Two-page mode - manga style (right to left)
@@ -573,6 +609,16 @@ public class MangaViewer {
             pageViewLeft.fitWidthProperty().bind(viewArea.widthProperty().multiply(0.47));
             pageViewLeft.fitHeightProperty().bind(viewArea.heightProperty().multiply(0.95));
 
+            // Reset individual image transformations
+            pageViewRight.setScaleX(1.0);
+            pageViewRight.setScaleY(1.0);
+            pageViewRight.setTranslateX(0);
+            pageViewRight.setTranslateY(0);
+            pageViewLeft.setScaleX(1.0);
+            pageViewLeft.setScaleY(1.0);
+            pageViewLeft.setTranslateX(0);
+            pageViewLeft.setTranslateY(0);
+
             // Add in order based on swap setting
             if (swapPageOrder) {
                 pageContainer.getChildren().addAll(pageViewLeft, pageViewRight);
@@ -590,6 +636,12 @@ public class MangaViewer {
             // Bind page view size to container
             pageView.fitWidthProperty().bind(viewArea.widthProperty().multiply(0.95));
             pageView.fitHeightProperty().bind(viewArea.heightProperty().multiply(0.95));
+
+            // Reset transformations
+            pageView.setScaleX(1.0);
+            pageView.setScaleY(1.0);
+            pageView.setTranslateX(0);
+            pageView.setTranslateY(0);
 
             pageContainer.getChildren().add(pageView);
         }
@@ -754,12 +806,20 @@ public class MangaViewer {
         pageContainer.getChildren().clear();
         pageContainer.setSpacing(0);
 
+        // Reset container transformations when showing spread
+        pageContainer.setScaleX(1.0);
+        pageContainer.setScaleY(1.0);
+        pageContainer.setTranslateX(0);
+        pageContainer.setTranslateY(0);
+
         // Create a new ImageView for the spread
         ImageView spreadView = new ImageView(spreadPage.getImage());
         spreadView.setPreserveRatio(true);
         spreadView.setSmooth(true);
         spreadView.setScaleX(1.0);
         spreadView.setScaleY(1.0);
+        spreadView.setTranslateX(0);
+        spreadView.setTranslateY(0);
 
         // Bind to use more of the available width for the spread
         spreadView.fitWidthProperty().bind(viewArea.widthProperty().multiply(0.95));
@@ -832,8 +892,11 @@ public class MangaViewer {
         // Set right page (first in reading order)
         if (rightIndex >= 0 && rightIndex < pages.size()) {
             pageViewRight.setImage(pages.get(rightIndex).getImage());
+            // Ensure individual image transformations are reset
             pageViewRight.setScaleX(1.0);
             pageViewRight.setScaleY(1.0);
+            pageViewRight.setTranslateX(0);
+            pageViewRight.setTranslateY(0);
         } else {
             pageViewRight.setImage(null);
         }
@@ -841,8 +904,11 @@ public class MangaViewer {
         // Set left page (second in reading order)
         if (leftIndex >= 0 && leftIndex < pages.size()) {
             pageViewLeft.setImage(pages.get(leftIndex).getImage());
+            // Ensure individual image transformations are reset
             pageViewLeft.setScaleX(1.0);
             pageViewLeft.setScaleY(1.0);
+            pageViewLeft.setTranslateX(0);
+            pageViewLeft.setTranslateY(0);
         } else {
             pageViewLeft.setImage(null);
         }
