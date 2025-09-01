@@ -55,6 +55,9 @@ public class MangaViewer {
     private static final String PREF_SWAP_PAGE_ORDER = "viewer_swap_page_order";
     private boolean swapPageOrder; // New field for page order
 
+    // Track if we're currently showing a spread
+    private boolean currentlyShowingSpread = false;
+
     public MangaViewer(MangaItem manga, Stage parentStage) {
         this.manga = manga;
         this.viewerStage = new Stage();
@@ -209,19 +212,6 @@ public class MangaViewer {
         // Save the preference
         prefs.putBoolean(PREF_PAGE_BUFFER, pageBuffer);
 
-        // Adjust current page index for the new mode
-        if (!pageBuffer) {
-            // Switching to normal mode - snap to even page
-            currentPageIndex = (currentPageIndex / 2) * 2;
-        } else {
-            // Switching to buffer mode - adjust for cover page offset
-            if (currentPageIndex > 0) {
-                if (currentPageIndex > 1) {
-                    currentPageIndex = ((currentPageIndex - 1) / 2) * 2 + 1;
-                }
-            }
-        }
-
         // Refresh the display to show the change
         displayPage(currentPageIndex);
 
@@ -293,6 +283,8 @@ public class MangaViewer {
 
             pageContainer.getChildren().add(pageView);
         }
+
+        currentlyShowingSpread = false;
     }
 
     private HBox createTopBar() {
@@ -396,13 +388,20 @@ public class MangaViewer {
             if (currentPage.isDoubleSpread()) {
                 // Display the spread alone, centered
                 displayDoubleSpread(currentPage);
+                currentlyShowingSpread = true;
             } else {
+                // Ensure we're back in two-page mode if we were showing a spread
+                if (currentlyShowingSpread) {
+                    setupPageViews();
+                }
                 // Display normal two-page mode
                 displayTwoPages(index);
+                currentlyShowingSpread = false;
             }
         } else {
             // Single page mode - just display the page
             pageView.setImage(currentPage.getImage());
+            currentlyShowingSpread = false;
 
             // Update indicator
             String spreadIndicator = currentPage.isDoubleSpread() ? " [SPREAD]" : "";
@@ -416,14 +415,11 @@ public class MangaViewer {
     }
 
     private void displayDoubleSpread(PageInfo spreadPage) {
-        // Clear both views first
-        pageViewRight.setImage(null);
-        pageViewLeft.setImage(null);
-
-        // Temporarily adjust the page container for centered spread display
+        // Clear container and recreate for spread display
+        pageContainer.getChildren().clear();
         pageContainer.setSpacing(0);
 
-        // Create a temporary ImageView for the spread
+        // Create a new ImageView for the spread
         ImageView spreadView = new ImageView(spreadPage.getImage());
         spreadView.setPreserveRatio(true);
         spreadView.setSmooth(true);
@@ -432,8 +428,7 @@ public class MangaViewer {
         spreadView.fitWidthProperty().bind(viewArea.widthProperty().multiply(0.95));
         spreadView.fitHeightProperty().bind(viewArea.heightProperty().multiply(0.95));
 
-        // Clear container and add spread
-        pageContainer.getChildren().clear();
+        // Add spread to container
         pageContainer.getChildren().add(spreadView);
 
         // Update indicator
@@ -442,51 +437,58 @@ public class MangaViewer {
     }
 
     private void displayTwoPages(int index) {
-        // Restore normal two-page setup if needed
-        if (pageContainer.getChildren().size() == 1) {
-            setupPageViews();
+        // Calculate which pages to show, accounting for spreads that came before
+        int effectivePageCount = 0;
+        int targetEffectiveIndex = -1;
+
+        // Count how many "effective" pages come before this index
+        for (int i = 0; i <= index && i < pages.size(); i++) {
+            if (pages.get(i).isDoubleSpread()) {
+                // A spread counts as 2 pages for pairing purposes
+                effectivePageCount += 2;
+            } else {
+                effectivePageCount++;
+            }
+            if (i == index) {
+                targetEffectiveIndex = effectivePageCount - 1;
+            }
         }
 
         int leftIndex, rightIndex;
 
-        // Skip if the next page in the pair would be a double-spread
-        // This prevents a spread from appearing as the second page
         if (pageBuffer) {
-            // With buffer: first page alone, then pairs shifted by 1
+            // With buffer: first page alone, then pairs
             if (index == 0) {
-                // First page displays alone on the right
                 rightIndex = 0;
-                leftIndex = -1; // No left page
+                leftIndex = -1;
             } else {
-                // Adjust for spreads
-                rightIndex = index;
-                leftIndex = index + 1;
-
-                // Check if left page would be a spread
-                if (leftIndex < pages.size() && pages.get(leftIndex).isDoubleSpread()) {
-                    leftIndex = -1; // Don't show the spread as second page
+                // Calculate proper pairing with buffer, accounting for spreads
+                if (targetEffectiveIndex % 2 == 0) {
+                    // This should be a right page
+                    rightIndex = index;
+                    leftIndex = findNextNonSpreadPage(index);
+                } else {
+                    // This should be a left page, find the previous page
+                    rightIndex = findPreviousNonSpreadPage(index);
+                    leftIndex = index;
+                    if (rightIndex >= 0) {
+                        currentPageIndex = rightIndex;
+                    }
                 }
             }
         } else {
-            // Without buffer: normal two-page spread [0-1], [2-3], [4-5], etc.
-            if (index % 2 == 0) {
+            // Without buffer: normal pairing but account for spreads
+            if (targetEffectiveIndex % 2 == 0) {
+                // Even effective index - should be right page
                 rightIndex = index;
-                leftIndex = index + 1;
+                leftIndex = findNextNonSpreadPage(index);
             } else {
-                rightIndex = index - 1;
+                // Odd effective index - should be left page
+                rightIndex = findPreviousNonSpreadPage(index);
                 leftIndex = index;
-                currentPageIndex = index - 1; // Adjust to even page
-            }
-
-            // Check if either page is a spread and handle accordingly
-            if (rightIndex >= 0 && rightIndex < pages.size() && pages.get(rightIndex).isDoubleSpread()) {
-                // Right page is a spread - display it alone
-                displayDoubleSpread(pages.get(rightIndex));
-                return;
-            }
-            if (leftIndex >= 0 && leftIndex < pages.size() && pages.get(leftIndex).isDoubleSpread()) {
-                // Left page would be a spread - don't show it
-                leftIndex = -1;
+                if (rightIndex >= 0) {
+                    currentPageIndex = rightIndex;
+                }
             }
         }
 
@@ -504,7 +506,7 @@ public class MangaViewer {
             pageViewLeft.setImage(null);
         }
 
-        // Update indicator for two-page mode
+        // Update indicator
         if (leftIndex >= 0 && leftIndex < pages.size()) {
             pageIndicator.setText(String.format("Pages %d-%d / %d",
                     rightIndex + 1, leftIndex + 1, pages.size()));
@@ -514,95 +516,99 @@ public class MangaViewer {
         }
     }
 
+    private int findNextNonSpreadPage(int fromIndex) {
+        for (int i = fromIndex + 1; i < pages.size(); i++) {
+            if (!pages.get(i).isDoubleSpread()) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private int findPreviousNonSpreadPage(int fromIndex) {
+        for (int i = fromIndex - 1; i >= 0; i--) {
+            if (!pages.get(i).isDoubleSpread()) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     private void nextPage() {
+        if (currentPageIndex >= pages.size() - 1) {
+            return;
+        }
+
         if (twoPageMode) {
-            // In two-page mode, need to handle spreads specially
-            int nextIndex = findNextPageIndex(currentPageIndex);
-            if (nextIndex < pages.size()) {
-                displayPage(nextIndex);
+            PageInfo currentPage = pages.get(currentPageIndex);
+
+            if (currentPage.isDoubleSpread()) {
+                // Just move to the next page after the spread
+                displayPage(currentPageIndex + 1);
+            } else {
+                // Find the next logical page/spread to display
+                // Check if there's a paired page currently showing
+                int nextIndex = findNextNonSpreadPage(currentPageIndex);
+
+                if (nextIndex != -1 && nextIndex < pages.size()) {
+                    // Check if there's a spread between current and next regular page
+                    for (int i = currentPageIndex + 1; i < nextIndex; i++) {
+                        if (pages.get(i).isDoubleSpread()) {
+                            displayPage(i);
+                            return;
+                        }
+                    }
+                    // Move to the next pair
+                    displayPage(nextIndex + 1 < pages.size() ? nextIndex + 1 : nextIndex);
+                } else {
+                    // Check if next immediate page is a spread
+                    if (currentPageIndex + 1 < pages.size()) {
+                        displayPage(currentPageIndex + 1);
+                    }
+                }
             }
         } else {
-            if (currentPageIndex < pages.size() - 1) {
-                displayPage(currentPageIndex + 1);
-            }
+            displayPage(currentPageIndex + 1);
         }
     }
 
     private void previousPage() {
+        if (currentPageIndex <= 0) {
+            return;
+        }
+
         if (twoPageMode) {
-            // In two-page mode, need to handle spreads specially
-            int prevIndex = findPreviousPageIndex(currentPageIndex);
-            if (prevIndex >= 0) {
-                displayPage(prevIndex);
-            }
-        } else {
-            if (currentPageIndex > 0) {
+            PageInfo currentPage = pages.get(currentPageIndex);
+
+            if (currentPage.isDoubleSpread()) {
+                // Go back to the page before the spread
                 displayPage(currentPageIndex - 1);
+            } else {
+                // Need to go back to previous pair or spread
+                // First check if previous page is a spread
+                if (currentPageIndex > 0 && pages.get(currentPageIndex - 1).isDoubleSpread()) {
+                    displayPage(currentPageIndex - 1);
+                } else {
+                    // Go back by finding the previous pair start
+                    int prevIndex = findPreviousNonSpreadPage(currentPageIndex);
+                    if (prevIndex >= 0) {
+                        // Check for spreads between
+                        for (int i = currentPageIndex - 1; i > prevIndex; i--) {
+                            if (pages.get(i).isDoubleSpread()) {
+                                displayPage(i);
+                                return;
+                            }
+                        }
+                        // Go to previous pair
+                        int prevPairStart = findPreviousNonSpreadPage(prevIndex);
+                        displayPage(prevPairStart >= 0 ? prevPairStart : 0);
+                    } else {
+                        displayPage(0);
+                    }
+                }
             }
-        }
-    }
-
-    private int findNextPageIndex(int currentIndex) {
-        // If current page is a spread, just go to next page
-        if (currentIndex < pages.size() && pages.get(currentIndex).isDoubleSpread()) {
-            return currentIndex + 1;
-        }
-
-        // In two-page mode without buffer
-        if (!pageBuffer) {
-            // Check if next would be a spread
-            int nextIndex = currentIndex + 2;
-
-            // But if the immediate next page is a spread, go to it
-            if (currentIndex + 1 < pages.size() && pages.get(currentIndex + 1).isDoubleSpread()) {
-                return currentIndex + 1;
-            }
-
-            return Math.min(nextIndex, pages.size() - 1);
         } else {
-            // With buffer mode
-            if (currentIndex == 0) {
-                return 1; // From cover to first spread
-            }
-
-            // Check for spreads
-            if (currentIndex + 1 < pages.size() && pages.get(currentIndex + 1).isDoubleSpread()) {
-                return currentIndex + 1;
-            }
-
-            return Math.min(currentIndex + 2, pages.size() - 1);
-        }
-    }
-
-    private int findPreviousPageIndex(int currentIndex) {
-        // If we're at a spread, go back appropriately
-        if (currentIndex > 0 && pages.get(currentIndex).isDoubleSpread()) {
-            // Go to the page before the spread
-            return currentIndex - 1;
-        }
-
-        // In two-page mode without buffer
-        if (!pageBuffer) {
-            int prevIndex = Math.max(0, currentIndex - 2);
-
-            // Check if we're skipping over a spread
-            if (currentIndex - 1 >= 0 && pages.get(currentIndex - 1).isDoubleSpread()) {
-                return currentIndex - 1;
-            }
-
-            return prevIndex;
-        } else {
-            // With buffer mode
-            if (currentIndex == 1) {
-                return 0; // Back to cover
-            }
-
-            // Check for spreads
-            if (currentIndex - 1 >= 0 && pages.get(currentIndex - 1).isDoubleSpread()) {
-                return currentIndex - 1;
-            }
-
-            return Math.max(0, currentIndex - 2);
+            displayPage(currentPageIndex - 1);
         }
     }
 
