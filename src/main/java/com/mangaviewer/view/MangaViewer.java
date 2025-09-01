@@ -1,5 +1,7 @@
 package com.mangaviewer.view;
 
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -16,6 +18,7 @@ import javafx.scene.paint.Color;
 
 import com.mangaviewer.model.MangaItem;
 import com.mangaviewer.util.CBZHandler;
+import javafx.util.Duration;
 
 import java.util.List;
 import java.util.prefs.Preferences;
@@ -155,6 +158,10 @@ public class MangaViewer {
             } else if (code == KeyCode.F) {
                 toggleFullscreen();
                 e.consume();
+            } else if (code == KeyCode.W && twoPageMode) {
+                // Toggle page buffer (page shift) - only in two-page mode
+                togglePageBuffer();
+                e.consume();
             }
         });
 
@@ -180,6 +187,56 @@ public class MangaViewer {
                 bottomBar.setManaged(true);
             }
         });
+    }
+
+    private void togglePageBuffer() {
+        // Toggle the page buffer setting
+        pageBuffer = !pageBuffer;
+
+        // Save the preference
+        prefs.putBoolean(PREF_PAGE_BUFFER, pageBuffer);
+
+        // Adjust current page index for the new mode
+        if (!pageBuffer) {
+            // Switching to normal mode - snap to even page
+            currentPageIndex = (currentPageIndex / 2) * 2;
+        } else {
+            // Switching to buffer mode - adjust for cover page offset
+            if (currentPageIndex > 0) {
+                if (currentPageIndex > 1) {
+                    currentPageIndex = ((currentPageIndex - 1) / 2) * 2 + 1;
+                }
+            }
+        }
+
+        // Refresh the display to show the change
+        displayPage(currentPageIndex);
+
+        // Optional: Show a brief notification of the change
+        showPageBufferToggleNotification();
+    }
+
+    private void showPageBufferToggleNotification() {
+        // Create a brief overlay notification
+        Label notification = new Label(pageBuffer ? "Page Buffer: ON" : "Page Buffer: OFF");
+        notification.getStyleClass().add("page-buffer-notification");
+        notification.setStyle("-fx-background-color: rgba(0,0,0,0.8); -fx-text-fill: white; " +
+                "-fx-padding: 10 20 10 20; -fx-background-radius: 5; -fx-font-size: 14px;");
+
+        // Position it at the top center of the view
+        StackPane.setAlignment(notification, Pos.TOP_CENTER);
+        StackPane.setMargin(notification, new Insets(50, 0, 0, 0));
+
+        // Add to the view area
+        viewArea.getChildren().add(notification);
+
+        // Auto-hide after 2 seconds
+        Timeline timeline = new Timeline(
+                new KeyFrame(Duration.seconds(2), e -> {
+                    viewArea.getChildren().remove(notification);
+                })
+        );
+        timeline.play();
     }
 
     private void setupPageViews() {
@@ -484,7 +541,8 @@ public class MangaViewer {
         // Info label
         Label infoLabel = new Label("Two-page mode displays pages right-to-left (manga style).\n" +
                 "Page buffer shows the first page (cover) alone, then pairs pages 1-2, 3-4, etc.\n" +
-                "Swap page order reverses the left-right positioning of pages.");
+                "Swap page order reverses the left-right positioning of pages.\n" +
+                "Press 'W' while viewing to toggle page buffer on the fly.");
         infoLabel.setWrapText(true);
         infoLabel.setStyle("-fx-text-fill: #a0a0a0; -fx-font-size: 11px;");
 
