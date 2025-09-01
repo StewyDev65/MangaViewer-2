@@ -22,6 +22,7 @@ import java.io.File;
 import java.util.List;
 import java.util.Stack;
 import java.util.Optional;
+import java.util.prefs.Preferences;
 
 public class LibraryController {
     private Stage primaryStage;
@@ -35,6 +36,22 @@ public class LibraryController {
     private Button backButton;
     private HBox topBar;
 
+    private Slider sizeSlider;
+    private Button librarySettingsButton;
+    private Preferences prefs = Preferences.userNodeForPackage(LibraryController.class);
+
+    private static final String PREF_CARD_SIZE = "library_card_size";
+    private static final String PREF_LIBRARY_BG = "library_bg_color";
+    private static final String PREF_CARD_BG = "library_card_bg_color";
+    private static final String PREF_TEXT_COLOR = "library_text_color";
+    private static final String PREF_HOVER_COLOR = "library_hover_color";
+
+    private double currentCardSize;
+    private String currentLibraryBg;
+    private String currentCardBg;
+    private String currentTextColor;
+    private String currentHoverColor;
+
     public LibraryController(Stage stage) {
         this.primaryStage = stage;
         this.mainLibrary = FXCollections.observableArrayList();
@@ -47,7 +64,10 @@ public class LibraryController {
         mainView = new BorderPane();
         mainView.getStyleClass().add("main-container");
 
-        // Create top bar with menu and back button
+        // Load preferences
+        loadPreferences();
+
+        // Create top bar with menu, back button, and new controls
         topBar = new HBox();
         topBar.getStyleClass().add("top-bar");
         topBar.setAlignment(Pos.CENTER_LEFT);
@@ -64,7 +84,35 @@ public class LibraryController {
         backButton.setManaged(false);
         backButton.setOnAction(e -> navigateBack());
 
-        topBar.getChildren().addAll(backButton, menuBar);
+        // Create spacer
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        // Create size slider
+        sizeSlider = new Slider(0.5, 2.0, currentCardSize);
+        sizeSlider.getStyleClass().add("size-slider");
+        sizeSlider.setPrefWidth(120);
+        sizeSlider.setShowTickMarks(true);
+        sizeSlider.setShowTickLabels(false);
+        sizeSlider.setMajorTickUnit(0.5);
+        sizeSlider.setMinorTickCount(1);
+        sizeSlider.setSnapToTicks(false);
+        sizeSlider.valueProperty().addListener((obs, oldVal, newVal) -> {
+            currentCardSize = newVal.doubleValue();
+            prefs.putDouble(PREF_CARD_SIZE, currentCardSize);
+            updateCardSizes();
+        });
+
+        Label sizeLabel = new Label("Size:");
+        sizeLabel.getStyleClass().add("control-label");
+
+        // Create library settings button
+        librarySettingsButton = new Button("🎨");
+        librarySettingsButton.getStyleClass().add("library-settings-button");
+        librarySettingsButton.setTooltip(new Tooltip("Library Theme Settings"));
+        librarySettingsButton.setOnAction(e -> showLibrarySettingsDialog());
+
+        topBar.getChildren().addAll(backButton, menuBar, spacer, sizeLabel, sizeSlider, librarySettingsButton);
         mainView.setTop(topBar);
 
         // Create grid view for manga items
@@ -84,6 +132,280 @@ public class LibraryController {
         scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
 
         mainView.setCenter(scrollPane);
+
+        // Apply current theme
+        applyLibraryTheme();
+    }
+
+    private void loadPreferences() {
+        currentCardSize = prefs.getDouble(PREF_CARD_SIZE, 1.0);
+        currentLibraryBg = prefs.get(PREF_LIBRARY_BG, "#1a1a1a");
+        currentCardBg = prefs.get(PREF_CARD_BG, "#252525");
+        currentTextColor = prefs.get(PREF_TEXT_COLOR, "#e0e0e0");
+        currentHoverColor = prefs.get(PREF_HOVER_COLOR, "#2a2a2a");
+    }
+
+    private void updateCardSizes() {
+        for (javafx.scene.Node node : gridView.getChildren()) {
+            if (node instanceof MangaCard) {
+                MangaCard card = (MangaCard) node;
+                card.setCardSize(currentCardSize);
+            }
+        }
+    }
+
+    private void applyLibraryTheme() {
+        // Apply background color to main view
+        mainView.setStyle("-fx-background-color: " + currentLibraryBg + ";");
+        scrollPane.setStyle("-fx-background-color: " + currentLibraryBg + ";");
+        gridView.setStyle("-fx-background-color: " + currentLibraryBg + ";");
+
+        // Update all existing cards
+        updateCardThemes();
+    }
+
+    private void updateCardThemes() {
+        for (javafx.scene.Node node : gridView.getChildren()) {
+            if (node instanceof MangaCard) {
+                MangaCard card = (MangaCard) node;
+                card.applyTheme(currentCardBg, currentTextColor, currentHoverColor);
+            }
+        }
+    }
+
+    private void showLibrarySettingsDialog() {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Library Theme Settings");
+        dialog.setHeaderText("Customize your library appearance");
+        dialog.initOwner(primaryStage);
+
+        GridPane grid = new GridPane();
+        grid.setHgap(15);
+        grid.setVgap(15);
+        grid.setPadding(new Insets(20));
+
+        // Library Background Color
+        Label libBgLabel = new Label("Library Background:");
+        Button libBgButton = new Button();
+        libBgButton.setPrefSize(40, 25);
+        libBgButton.setStyle("-fx-background-color: " + currentLibraryBg + "; -fx-border-color: #666; -fx-border-width: 1;");
+        final String[] tempLibBg = {currentLibraryBg};
+
+        libBgButton.setOnAction(e -> {
+            String color = showColorPickerDialog("Library Background Color", tempLibBg[0]);
+            if (color != null) {
+                tempLibBg[0] = color;
+                libBgButton.setStyle("-fx-background-color: " + color + "; -fx-border-color: #666; -fx-border-width: 1;");
+            }
+        });
+
+        // Card Background Color
+        Label cardBgLabel = new Label("Card Background:");
+        Button cardBgButton = new Button();
+        cardBgButton.setPrefSize(40, 25);
+        cardBgButton.setStyle("-fx-background-color: " + currentCardBg + "; -fx-border-color: #666; -fx-border-width: 1;");
+        final String[] tempCardBg = {currentCardBg};
+
+        cardBgButton.setOnAction(e -> {
+            String color = showColorPickerDialog("Card Background Color", tempCardBg[0]);
+            if (color != null) {
+                tempCardBg[0] = color;
+                cardBgButton.setStyle("-fx-background-color: " + color + "; -fx-border-color: #666; -fx-border-width: 1;");
+            }
+        });
+
+        // Text Color
+        Label textLabel = new Label("Text Color:");
+        Button textButton = new Button();
+        textButton.setPrefSize(40, 25);
+        textButton.setStyle("-fx-background-color: " + currentTextColor + "; -fx-border-color: #666; -fx-border-width: 1;");
+        final String[] tempTextColor = {currentTextColor};
+
+        textButton.setOnAction(e -> {
+            String color = showColorPickerDialog("Text Color", tempTextColor[0]);
+            if (color != null) {
+                tempTextColor[0] = color;
+                textButton.setStyle("-fx-background-color: " + color + "; -fx-border-color: #666; -fx-border-width: 1;");
+            }
+        });
+
+        // Hover Color
+        Label hoverLabel = new Label("Card Hover Color:");
+        Button hoverButton = new Button();
+        hoverButton.setPrefSize(40, 25);
+        hoverButton.setStyle("-fx-background-color: " + currentHoverColor + "; -fx-border-color: #666; -fx-border-width: 1;");
+        final String[] tempHoverColor = {currentHoverColor};
+
+        hoverButton.setOnAction(e -> {
+            String color = showColorPickerDialog("Card Hover Color", tempHoverColor[0]);
+            if (color != null) {
+                tempHoverColor[0] = color;
+                hoverButton.setStyle("-fx-background-color: " + color + "; -fx-border-color: #666; -fx-border-width: 1;");
+            }
+        });
+
+        // Preset buttons
+        Label presetLabel = new Label("Presets:");
+        HBox presetBox = new HBox(10);
+
+        Button darkThemeBtn = new Button("Dark Theme");
+        darkThemeBtn.setOnAction(e -> {
+            tempLibBg[0] = "#1a1a1a";
+            tempCardBg[0] = "#252525";
+            tempTextColor[0] = "#e0e0e0";
+            tempHoverColor[0] = "#2a2a2a";
+            updatePreviewButtons(libBgButton, cardBgButton, textButton, hoverButton,
+                    tempLibBg[0], tempCardBg[0], tempTextColor[0], tempHoverColor[0]);
+        });
+
+        Button lightThemeBtn = new Button("Light Theme");
+        lightThemeBtn.setOnAction(e -> {
+            tempLibBg[0] = "#f0f0f0";
+            tempCardBg[0] = "#ffffff";
+            tempTextColor[0] = "#333333";
+            tempHoverColor[0] = "#e8e8e8";
+            updatePreviewButtons(libBgButton, cardBgButton, textButton, hoverButton,
+                    tempLibBg[0], tempCardBg[0], tempTextColor[0], tempHoverColor[0]);
+        });
+
+        Button blueThemeBtn = new Button("Blue Theme");
+        blueThemeBtn.setOnAction(e -> {
+            tempLibBg[0] = "#1a1a2e";
+            tempCardBg[0] = "#16213e";
+            tempTextColor[0] = "#e0e0ff";
+            tempHoverColor[0] = "#243a5e";
+            updatePreviewButtons(libBgButton, cardBgButton, textButton, hoverButton,
+                    tempLibBg[0], tempCardBg[0], tempTextColor[0], tempHoverColor[0]);
+        });
+
+        presetBox.getChildren().addAll(darkThemeBtn, lightThemeBtn, blueThemeBtn);
+
+        // Reset button
+        Button resetBtn = new Button("Reset to Default");
+        resetBtn.setOnAction(e -> {
+            tempLibBg[0] = "#1a1a1a";
+            tempCardBg[0] = "#252525";
+            tempTextColor[0] = "#e0e0e0";
+            tempHoverColor[0] = "#2a2a2a";
+            updatePreviewButtons(libBgButton, cardBgButton, textButton, hoverButton,
+                    tempLibBg[0], tempCardBg[0], tempTextColor[0], tempHoverColor[0]);
+        });
+
+        // Layout
+        grid.add(libBgLabel, 0, 0);
+        grid.add(libBgButton, 1, 0);
+        grid.add(cardBgLabel, 0, 1);
+        grid.add(cardBgButton, 1, 1);
+        grid.add(textLabel, 0, 2);
+        grid.add(textButton, 1, 2);
+        grid.add(hoverLabel, 0, 3);
+        grid.add(hoverButton, 1, 3);
+        grid.add(new Separator(), 0, 4, 2, 1);
+        grid.add(presetLabel, 0, 5);
+        grid.add(presetBox, 0, 6, 2, 1);
+        grid.add(new Separator(), 0, 7, 2, 1);
+        grid.add(resetBtn, 0, 8, 2, 1);
+
+        dialog.getDialogPane().setContent(grid);
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+
+        dialog.showAndWait().ifPresent(result -> {
+            if (result == ButtonType.OK) {
+                currentLibraryBg = tempLibBg[0];
+                currentCardBg = tempCardBg[0];
+                currentTextColor = tempTextColor[0];
+                currentHoverColor = tempHoverColor[0];
+
+                // Save preferences
+                prefs.put(PREF_LIBRARY_BG, currentLibraryBg);
+                prefs.put(PREF_CARD_BG, currentCardBg);
+                prefs.put(PREF_TEXT_COLOR, currentTextColor);
+                prefs.put(PREF_HOVER_COLOR, currentHoverColor);
+
+                // Apply theme
+                applyLibraryTheme();
+            }
+        });
+    }
+
+    private void updatePreviewButtons(Button libBg, Button cardBg, Button text, Button hover,
+                                      String libBgColor, String cardBgColor, String textColor, String hoverColor) {
+        libBg.setStyle("-fx-background-color: " + libBgColor + "; -fx-border-color: #666; -fx-border-width: 1;");
+        cardBg.setStyle("-fx-background-color: " + cardBgColor + "; -fx-border-color: #666; -fx-border-width: 1;");
+        text.setStyle("-fx-background-color: " + textColor + "; -fx-border-color: #666; -fx-border-width: 1;");
+        hover.setStyle("-fx-background-color: " + hoverColor + "; -fx-border-color: #666; -fx-border-width: 1;");
+    }
+
+    private String showColorPickerDialog(String title, String currentColor) {
+        Dialog<String> dialog = new Dialog<>();
+        dialog.setTitle(title);
+        dialog.setHeaderText("Choose a color");
+        dialog.initOwner(primaryStage);
+
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(20));
+
+        // Preset colors
+        String[] presetColors = {
+                "#1a1a1a", "#000000", "#2b2b2b", "#404040", "#ffffff", "#f0f0f0", "#e8e8e8", "#cccccc",
+                "#1a1a2e", "#16213e", "#0f3460", "#1b262c", "#222831", "#2d2d2d", "#3a3a3a", "#4a4a4a"
+        };
+
+        ToggleGroup colorGroup = new ToggleGroup();
+        int row = 0, col = 0;
+
+        for (String color : presetColors) {
+            RadioButton rb = new RadioButton();
+            rb.setUserData(color);
+            rb.setToggleGroup(colorGroup);
+
+            if (color.equals(currentColor)) {
+                rb.setSelected(true);
+            }
+
+            // Color preview
+            Label preview = new Label("      ");
+            preview.setStyle("-fx-background-color: " + color + "; -fx-border-color: #666; -fx-border-width: 1;");
+            preview.setPrefSize(40, 20);
+
+            HBox colorBox = new HBox(5);
+            colorBox.getChildren().addAll(rb, preview);
+
+            grid.add(colorBox, col, row);
+
+            col++;
+            if (col >= 4) {
+                col = 0;
+                row++;
+            }
+        }
+
+        // Custom color field
+        TextField customColorField = new TextField();
+        customColorField.setPromptText("#RRGGBB");
+        Label customLabel = new Label("Custom:");
+
+        grid.add(new Separator(), 0, row + 1, 4, 1);
+        grid.add(customLabel, 0, row + 2);
+        grid.add(customColorField, 1, row + 2, 3, 1);
+
+        dialog.getDialogPane().setContent(grid);
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+
+        dialog.setResultConverter(dialogButton -> {
+            if (dialogButton == ButtonType.OK) {
+                if (!customColorField.getText().isEmpty()) {
+                    return customColorField.getText();
+                } else if (colorGroup.getSelectedToggle() != null) {
+                    return (String) colorGroup.getSelectedToggle().getUserData();
+                }
+            }
+            return null;
+        });
+
+        return dialog.showAndWait().orElse(null);
     }
 
     private MenuBar createMenuBar() {
@@ -219,6 +541,10 @@ public class LibraryController {
 
     private void addMangaCard(MangaItem item) {
         MangaCard card = new MangaCard(item);
+
+        // Apply current size and theme
+        card.setCardSize(currentCardSize);
+        card.applyTheme(currentCardBg, currentTextColor, currentHoverColor);
 
         // Handle click events
         card.setOnMouseClicked(e -> {

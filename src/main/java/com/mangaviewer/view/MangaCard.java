@@ -27,6 +27,11 @@ public class MangaCard extends VBox {
     private Runnable onEditAction;
     private Runnable onDeleteAction;
 
+    private double sizeMultiplier = 1.0;
+    private String cardBackgroundColor = "#252525";
+    private String textColor = "#e0e0e0";
+    private String hoverColor = "#2a2a2a";
+
     public MangaCard(MangaItem item) {
         this.mangaItem = item;
         initializeCard();
@@ -117,6 +122,59 @@ public class MangaCard extends VBox {
         setOnMouseExited(e -> {
             editControls.setVisible(false);
             setEffect(null);
+        });
+    }
+
+    public void setCardSize(double multiplier) {
+        this.sizeMultiplier = multiplier;
+        double newWidth = CARD_WIDTH * multiplier;
+        double newHeight = CARD_HEIGHT * multiplier;
+        double newCoverHeight = COVER_HEIGHT * multiplier;
+
+        setPrefWidth(newWidth);
+        setPrefHeight(newHeight);
+        setMaxWidth(newWidth);
+        setMaxHeight(newHeight);
+
+        // Update cover container
+        if (getChildren().size() > 0 && getChildren().get(0) instanceof StackPane) {
+            StackPane coverContainer = (StackPane) getChildren().get(0);
+            coverContainer.setPrefHeight(newCoverHeight);
+            coverContainer.setMaxHeight(newCoverHeight);
+
+            // Update cover image view
+            coverView.setFitWidth(newWidth - 10);
+            coverView.setFitHeight(newCoverHeight - 10);
+        }
+
+        // Update title label max width
+        titleLabel.setMaxWidth(newWidth - 10);
+    }
+
+    public void applyTheme(String cardBg, String textColor, String hoverColor) {
+        this.cardBackgroundColor = cardBg;
+        this.textColor = textColor;
+        this.hoverColor = hoverColor;
+
+        // Update card background
+        setStyle("-fx-background-color: " + cardBg + "; -fx-background-radius: 5; -fx-border-radius: 5; " +
+                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.3), 5, 0, 0, 2); -fx-cursor: hand; -fx-padding: 5;");
+
+        // Update title color
+        titleLabel.setStyle("-fx-text-fill: " + textColor + "; -fx-font-size: 12px; -fx-font-weight: normal; " +
+                "-fx-alignment: center; -fx-text-alignment: center; -fx-padding: 5 3 3 3;");
+
+        // Update hover effect
+        setOnMouseEntered(e -> {
+            editControls.setVisible(true);
+            setStyle("-fx-background-color: " + hoverColor + "; -fx-background-radius: 5; -fx-border-radius: 5; " +
+                    "-fx-effect: dropshadow(gaussian, rgba(100,100,255,0.3), 10, 0, 0, 3); -fx-cursor: hand; -fx-padding: 5;");
+        });
+
+        setOnMouseExited(e -> {
+            editControls.setVisible(false);
+            setStyle("-fx-background-color: " + cardBg + "; -fx-background-radius: 5; -fx-border-radius: 5; " +
+                    "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.3), 5, 0, 0, 2); -fx-cursor: hand; -fx-padding: 5;");
         });
     }
 
