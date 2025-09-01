@@ -11,10 +11,13 @@ import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.*;
 import javafx.stage.Stage;
 import javafx.stage.Modality;
 import javafx.scene.paint.Color;
+import javafx.scene.Cursor;
 
 import com.mangaviewer.model.MangaItem;
 import com.mangaviewer.model.PageInfo;
@@ -57,6 +60,24 @@ public class MangaViewer {
 
     // Track if we're currently showing a spread
     private boolean currentlyShowingSpread = false;
+
+    // Zoom and Pan variables
+    private double currentZoomLevel = 1.0;
+    private static final double MIN_ZOOM = 0.5;
+    private static final double MAX_ZOOM = 5.0;
+    private static final double ZOOM_STEP = 0.1;
+
+    // For drag functionality
+    private double lastMouseX = 0;
+    private double lastMouseY = 0;
+    private boolean isDragging = false;
+    private double imageTranslateX = 0;
+    private double imageTranslateY = 0;
+
+    // Click areas for navigation (need to be disabled when zoomed)
+    private Region leftClickArea;
+    private Region rightClickArea;
+    private HBox clickContainer;
 
     public MangaViewer(MangaItem manga, Stage parentStage) {
         this.manga = manga;
@@ -113,38 +134,38 @@ public class MangaViewer {
         pageContainer.setAlignment(Pos.CENTER);
         pageContainer.setSpacing(0);
 
-        // Create page views
-        setupPageViews();
-
-        // Add click areas for navigation
-        Region leftClickArea = new Region();
+        // Add click areas for navigation (create these BEFORE setupPageViews)
+        leftClickArea = new Region();
         leftClickArea.setPrefWidth(300);
         leftClickArea.setMaxHeight(Double.MAX_VALUE);
         leftClickArea.setStyle("-fx-background-color: transparent;");
         leftClickArea.setOnMouseClicked(e -> {
-            if (e.getButton() == MouseButton.PRIMARY) {
+            if (e.getButton() == MouseButton.PRIMARY && !isZoomedIn()) {
                 nextPage();
             }
         });
 
-        Region rightClickArea = new Region();
+        rightClickArea = new Region();
         rightClickArea.setPrefWidth(300);
         rightClickArea.setMaxHeight(Double.MAX_VALUE);
         rightClickArea.setStyle("-fx-background-color: transparent;");
         rightClickArea.setOnMouseClicked(e -> {
-            if (e.getButton() == MouseButton.PRIMARY) {
+            if (e.getButton() == MouseButton.PRIMARY && !isZoomedIn()) {
                 previousPage();
             }
         });
 
         // Stack pane with click areas and page container
-        HBox clickContainer = new HBox();
+        clickContainer = new HBox();
         clickContainer.setAlignment(Pos.CENTER);
         clickContainer.getChildren().addAll(leftClickArea, pageContainer, rightClickArea);
         HBox.setHgrow(pageContainer, Priority.ALWAYS);
 
         viewArea.getChildren().add(clickContainer);
         mainPane.setCenter(viewArea);
+
+        // Create page views (after click areas are initialized)
+        setupPageViews();
 
         // Create bottom bar with page indicator
         bottomBar = createBottomBar();
@@ -156,6 +177,9 @@ public class MangaViewer {
         // Create scene
         Scene scene = new Scene(mainPane, 1200, 800);
         scene.getStylesheets().add(getClass().getResource("/styles/dark-theme.css").toExternalForm());
+
+        // Add scroll event handler for zoom
+        scene.setOnScroll(this::handleScrollEvent);
 
         // Add keyboard controls - using KEY_PRESSED for better response
         scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
@@ -177,6 +201,18 @@ public class MangaViewer {
             } else if (code == KeyCode.W && twoPageMode) {
                 // Toggle page buffer (page shift) - only in two-page mode
                 togglePageBuffer();
+                e.consume();
+            } else if (code == KeyCode.R) {
+                // Reset zoom to default
+                resetZoom();
+                e.consume();
+            } else if (code == KeyCode.PLUS || code == KeyCode.EQUALS) {
+                // Zoom in
+                zoomIn();
+                e.consume();
+            } else if (code == KeyCode.MINUS) {
+                // Zoom out
+                zoomOut();
                 e.consume();
             }
         });
@@ -205,12 +241,282 @@ public class MangaViewer {
         });
     }
 
+    private void handleScrollEvent(ScrollEvent event) {
+        if (event.isControlDown() || event.getDeltaY() != 0) {
+            // Zoom functionality
+            double zoomFactor = event.getDeltaY() > 0 ? 1 + ZOOM_STEP : 1 - ZOOM_STEP;
+
+            // Calculate new zoom level
+            double newZoom = currentZoomLevel * zoomFactor;
+            newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newZoom));
+
+            if (newZoom != currentZoomLevel) {
+                // Calculate the mouse position relative to the image
+                double mouseX = event.getX() - viewArea.getLayoutX() - viewArea.getWidth() / 2;
+                double mouseY = event.getY() - viewArea.getLayoutY() - viewArea.getHeight() / 2;
+
+                // Apply zoom
+                setZoomLevel(newZoom, mouseX, mouseY);
+                showZoomIndicator();
+            }
+
+            event.consume();
+        }
+    }
+
+    private void setZoomLevel(double zoom) {
+        setZoomLevel(zoom, 0, 0);
+    }
+
+    private void setZoomLevel(double zoom, double pivotX, double pivotY) {
+        currentZoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+
+        if (twoPageMode && !currentlyShowingSpread) {
+            // Handle two-page mode
+            if (pageViewLeft != null) {
+                pageViewLeft.setScaleX(currentZoomLevel);
+                pageViewLeft.setScaleY(currentZoomLevel);
+            }
+            if (pageViewRight != null) {
+                pageViewRight.setScaleX(currentZoomLevel);
+                pageViewRight.setScaleY(currentZoomLevel);
+            }
+        } else {
+            // Single page mode or spread
+            ImageView activeView = getCurrentImageView();
+            if (activeView != null) {
+                activeView.setScaleX(currentZoomLevel);
+                activeView.setScaleY(currentZoomLevel);
+
+                // Adjust translation for zoom pivot point
+                if (pivotX != 0 || pivotY != 0) {
+                    double deltaZoom = currentZoomLevel / (currentZoomLevel / zoom);
+                    imageTranslateX += pivotX * (1 - deltaZoom);
+                    imageTranslateY += pivotY * (1 - deltaZoom);
+
+                    // Clamp translation to keep image visible
+                    clampTranslation(activeView);
+
+                    activeView.setTranslateX(imageTranslateX);
+                    activeView.setTranslateY(imageTranslateY);
+                }
+            }
+        }
+
+        // Enable/disable dragging and click navigation based on zoom
+        updateInteractionMode();
+    }
+
+    private ImageView getCurrentImageView() {
+        if (currentlyShowingSpread || !twoPageMode) {
+            // For spreads or single page mode, find the active image view
+            for (javafx.scene.Node node : pageContainer.getChildren()) {
+                if (node instanceof ImageView) {
+                    return (ImageView) node;
+                }
+            }
+            return pageView;
+        } else {
+            // For two-page mode, we'll handle both views separately
+            return null;
+        }
+    }
+
+    private void updateInteractionMode() {
+        boolean zoomed = isZoomedIn();
+
+        // Enable/disable click areas for navigation (with null checks)
+        if (leftClickArea != null) {
+            leftClickArea.setMouseTransparent(zoomed);
+        }
+        if (rightClickArea != null) {
+            rightClickArea.setMouseTransparent(zoomed);
+        }
+
+        // Update cursor and drag handlers
+        if (zoomed) {
+            viewArea.setCursor(Cursor.MOVE);
+            enableDragHandlers();
+        } else {
+            viewArea.setCursor(Cursor.DEFAULT);
+            disableDragHandlers();
+            // Reset translation when zoom is reset
+            resetTranslation();
+        }
+    }
+
+    private boolean isZoomedIn() {
+        return currentZoomLevel > 1.0;
+    }
+
+    private void enableDragHandlers() {
+        pageContainer.setOnMousePressed(this::handleMousePressed);
+        pageContainer.setOnMouseDragged(this::handleMouseDragged);
+        pageContainer.setOnMouseReleased(this::handleMouseReleased);
+    }
+
+    private void disableDragHandlers() {
+        pageContainer.setOnMousePressed(null);
+        pageContainer.setOnMouseDragged(null);
+        pageContainer.setOnMouseReleased(null);
+    }
+
+    private void handleMousePressed(MouseEvent event) {
+        if (isZoomedIn() && event.getButton() == MouseButton.PRIMARY) {
+            isDragging = true;
+            lastMouseX = event.getSceneX();
+            lastMouseY = event.getSceneY();
+            viewArea.setCursor(Cursor.CLOSED_HAND);
+            event.consume();
+        }
+    }
+
+    private void handleMouseDragged(MouseEvent event) {
+        if (isDragging && isZoomedIn()) {
+            double deltaX = event.getSceneX() - lastMouseX;
+            double deltaY = event.getSceneY() - lastMouseY;
+
+            imageTranslateX += deltaX;
+            imageTranslateY += deltaY;
+
+            // Apply translation with clamping
+            applyTranslationWithClamping();
+
+            lastMouseX = event.getSceneX();
+            lastMouseY = event.getSceneY();
+            event.consume();
+        }
+    }
+
+    private void handleMouseReleased(MouseEvent event) {
+        if (isDragging) {
+            isDragging = false;
+            viewArea.setCursor(isZoomedIn() ? Cursor.MOVE : Cursor.DEFAULT);
+            event.consume();
+        }
+    }
+
+    private void applyTranslationWithClamping() {
+        if (twoPageMode && !currentlyShowingSpread) {
+            // Handle two-page mode
+            if (pageViewLeft != null) {
+                clampTranslation(pageViewLeft);
+                pageViewLeft.setTranslateX(imageTranslateX);
+                pageViewLeft.setTranslateY(imageTranslateY);
+            }
+            if (pageViewRight != null) {
+                clampTranslation(pageViewRight);
+                pageViewRight.setTranslateX(imageTranslateX);
+                pageViewRight.setTranslateY(imageTranslateY);
+            }
+        } else {
+            // Single page mode or spread
+            ImageView activeView = getCurrentImageView();
+            if (activeView != null) {
+                clampTranslation(activeView);
+                activeView.setTranslateX(imageTranslateX);
+                activeView.setTranslateY(imageTranslateY);
+            }
+        }
+    }
+
+    private void clampTranslation(ImageView imageView) {
+        if (imageView == null || imageView.getImage() == null) return;
+
+        // Get the scaled image dimensions
+        double scaledWidth = imageView.getFitWidth() * currentZoomLevel;
+        double scaledHeight = imageView.getFitHeight() * currentZoomLevel;
+
+        // Get viewport dimensions
+        double viewportWidth = viewArea.getWidth();
+        double viewportHeight = viewArea.getHeight();
+
+        // Calculate maximum translation to keep image visible
+        double maxTranslateX = Math.max(0, (scaledWidth - viewportWidth) / 2);
+        double maxTranslateY = Math.max(0, (scaledHeight - viewportHeight) / 2);
+
+        // Clamp translation
+        imageTranslateX = Math.max(-maxTranslateX, Math.min(maxTranslateX, imageTranslateX));
+        imageTranslateY = Math.max(-maxTranslateY, Math.min(maxTranslateY, imageTranslateY));
+    }
+
+    private void resetTranslation() {
+        imageTranslateX = 0;
+        imageTranslateY = 0;
+
+        // Apply to all image views
+        if (pageView != null) {
+            pageView.setTranslateX(0);
+            pageView.setTranslateY(0);
+        }
+        if (pageViewLeft != null) {
+            pageViewLeft.setTranslateX(0);
+            pageViewLeft.setTranslateY(0);
+        }
+        if (pageViewRight != null) {
+            pageViewRight.setTranslateX(0);
+            pageViewRight.setTranslateY(0);
+        }
+
+        // Also reset any spread view
+        for (javafx.scene.Node node : pageContainer.getChildren()) {
+            if (node instanceof ImageView) {
+                node.setTranslateX(0);
+                node.setTranslateY(0);
+            }
+        }
+    }
+
+    private void zoomIn() {
+        setZoomLevel(currentZoomLevel * (1 + ZOOM_STEP));
+        showZoomIndicator();
+    }
+
+    private void zoomOut() {
+        setZoomLevel(currentZoomLevel * (1 - ZOOM_STEP));
+        showZoomIndicator();
+    }
+
+    private void resetZoom() {
+        setZoomLevel(1.0);
+        showZoomIndicator("Reset Zoom");
+    }
+
+    private void showZoomIndicator() {
+        showZoomIndicator(String.format("Zoom: %.0f%%", currentZoomLevel * 100));
+    }
+
+    private void showZoomIndicator(String text) {
+        // Create a brief overlay notification for zoom level
+        Label zoomLabel = new Label(text);
+        zoomLabel.setStyle("-fx-background-color: rgba(0,0,0,0.8); -fx-text-fill: white; " +
+                "-fx-padding: 10 20 10 20; -fx-background-radius: 5; -fx-font-size: 14px;");
+
+        // Position it at the top center of the view
+        StackPane.setAlignment(zoomLabel, Pos.TOP_CENTER);
+        StackPane.setMargin(zoomLabel, new Insets(50, 0, 0, 0));
+
+        // Add to the view area
+        viewArea.getChildren().add(zoomLabel);
+
+        // Auto-hide after 1.5 seconds
+        Timeline timeline = new Timeline(
+                new KeyFrame(Duration.seconds(1.5), e -> {
+                    viewArea.getChildren().remove(zoomLabel);
+                })
+        );
+        timeline.play();
+    }
+
     private void togglePageBuffer() {
         // Toggle the page buffer setting
         pageBuffer = !pageBuffer;
 
         // Save the preference
         prefs.putBoolean(PREF_PAGE_BUFFER, pageBuffer);
+
+        // Reset zoom when changing page layout
+        resetZoom();
 
         // Refresh the display to show the change
         displayPage(currentPageIndex);
@@ -244,6 +550,10 @@ public class MangaViewer {
 
     private void setupPageViews() {
         pageContainer.getChildren().clear();
+
+        // Reset zoom when changing page layout
+        currentZoomLevel = 1.0;
+        resetTranslation();
 
         if (twoPageMode) {
             // Two-page mode - manga style (right to left)
@@ -285,6 +595,7 @@ public class MangaViewer {
         }
 
         currentlyShowingSpread = false;
+        updateInteractionMode();
     }
 
     private HBox createTopBar() {
@@ -309,6 +620,22 @@ public class MangaViewer {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
+        // Zoom controls
+        Button zoomInBtn = new Button("🔍+");
+        zoomInBtn.getStyleClass().add("zoom-button");
+        zoomInBtn.setTooltip(new Tooltip("Zoom In (+)"));
+        zoomInBtn.setOnAction(e -> zoomIn());
+
+        Button zoomOutBtn = new Button("🔍-");
+        zoomOutBtn.getStyleClass().add("zoom-button");
+        zoomOutBtn.setTooltip(new Tooltip("Zoom Out (-)"));
+        zoomOutBtn.setOnAction(e -> zoomOut());
+
+        Button resetZoomBtn = new Button("🔍");
+        resetZoomBtn.getStyleClass().add("zoom-button");
+        resetZoomBtn.setTooltip(new Tooltip("Reset Zoom (R)"));
+        resetZoomBtn.setOnAction(e -> resetZoom());
+
         // Page mode toggle button
         pageModeButton = new Button(twoPageMode ? "📖" : "📄");
         pageModeButton.getStyleClass().add("page-mode-button");
@@ -327,7 +654,8 @@ public class MangaViewer {
         fullscreenButton.setTooltip(new Tooltip("Toggle fullscreen (F)"));
         fullscreenButton.setOnAction(e -> toggleFullscreen());
 
-        topBar.getChildren().addAll(backButton, titleLabel, spacer, pageModeButton, colorButton, fullscreenButton);
+        topBar.getChildren().addAll(backButton, titleLabel, spacer, zoomOutBtn, resetZoomBtn, zoomInBtn,
+                pageModeButton, colorButton, fullscreenButton);
 
         return topBar;
     }
@@ -380,6 +708,10 @@ public class MangaViewer {
             return;
         }
 
+        // Reset zoom and translation when changing pages
+        currentZoomLevel = 1.0;
+        resetTranslation();
+
         currentPageIndex = index;
         PageInfo currentPage = pages.get(index);
 
@@ -401,6 +733,8 @@ public class MangaViewer {
         } else {
             // Single page mode - just display the page
             pageView.setImage(currentPage.getImage());
+            pageView.setScaleX(1.0);
+            pageView.setScaleY(1.0);
             currentlyShowingSpread = false;
 
             // Update indicator
@@ -408,7 +742,8 @@ public class MangaViewer {
             pageIndicator.setText(String.format("Page %d / %d%s", index + 1, pages.size(), spreadIndicator));
         }
 
-        // Update slider
+        // Update interaction mode and slider
+        updateInteractionMode();
         if (pageSlider != null) {
             pageSlider.setValue(currentPageIndex + 1);
         }
@@ -423,6 +758,8 @@ public class MangaViewer {
         ImageView spreadView = new ImageView(spreadPage.getImage());
         spreadView.setPreserveRatio(true);
         spreadView.setSmooth(true);
+        spreadView.setScaleX(1.0);
+        spreadView.setScaleY(1.0);
 
         // Bind to use more of the available width for the spread
         spreadView.fitWidthProperty().bind(viewArea.widthProperty().multiply(0.95));
@@ -495,6 +832,8 @@ public class MangaViewer {
         // Set right page (first in reading order)
         if (rightIndex >= 0 && rightIndex < pages.size()) {
             pageViewRight.setImage(pages.get(rightIndex).getImage());
+            pageViewRight.setScaleX(1.0);
+            pageViewRight.setScaleY(1.0);
         } else {
             pageViewRight.setImage(null);
         }
@@ -502,6 +841,8 @@ public class MangaViewer {
         // Set left page (second in reading order)
         if (leftIndex >= 0 && leftIndex < pages.size()) {
             pageViewLeft.setImage(pages.get(leftIndex).getImage());
+            pageViewLeft.setScaleX(1.0);
+            pageViewLeft.setScaleY(1.0);
         } else {
             pageViewLeft.setImage(null);
         }
@@ -658,6 +999,11 @@ public class MangaViewer {
                 "Page buffer shows the first page (cover) alone, then pairs pages 1-2, 3-4, etc.\n" +
                 "Swap page order reverses the left-right positioning of pages.\n" +
                 "Press 'W' while viewing to toggle page buffer on the fly.\n\n" +
+                "Zoom Controls:\n" +
+                "• Scroll wheel or trackpad to zoom in/out\n" +
+                "• Drag to pan when zoomed in\n" +
+                "• Press 'R' to reset zoom\n" +
+                "• Press '+' or '-' to zoom in/out\n\n" +
                 "Note: Double-page spreads are automatically detected and displayed\n" +
                 "as single images even in two-page mode.");
         infoLabel.setWrapText(true);
