@@ -458,3 +458,17 @@
 .library-settings-button:hover {
     -fx-background-color: #404040;
 }
+
+/* Root and Scene background */
+.root {
+    -fx-background-color: #1a1a1a;
+}
+
+/* Scroll pane viewport */
+.scroll-pane > .viewport {
+    -fx-background-color: inherit;
+}
+
+.scroll-pane .corner {
+    -fx-background-color: inherit;
+}

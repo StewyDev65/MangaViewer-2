@@ -155,13 +155,41 @@ public class LibraryController {
     }
 
     private void applyLibraryTheme() {
-        // Apply background color to main view
-        mainView.setStyle("-fx-background-color: " + currentLibraryBg + ";");
-        scrollPane.setStyle("-fx-background-color: " + currentLibraryBg + ";");
-        gridView.setStyle("-fx-background-color: " + currentLibraryBg + ";");
+        // Apply background color to main view and all child components
+        String bgStyle = "-fx-background-color: " + currentLibraryBg + ";";
+
+        // Apply to main container
+        mainView.setStyle(bgStyle);
+
+        // Apply to scroll pane and its viewport
+        scrollPane.setStyle(bgStyle + " -fx-background: " + currentLibraryBg + ";");
+
+        // Apply to grid view
+        gridView.setStyle(bgStyle);
+
+        // Apply to top bar if needed (keep its original styling but update background)
+        topBar.setStyle("-fx-background-color: #252525; -fx-border-color: #333333; -fx-border-width: 0 0 1 0; -fx-padding: 5px;");
 
         // Update all existing cards
         updateCardThemes();
+
+        // Force a layout refresh
+        mainView.autosize();
+        scrollPane.autosize();
+        gridView.autosize();
+    }
+
+    public void updateMainSceneBackground() {
+        // Update the main scene background
+        if (primaryStage != null && primaryStage.getScene() != null) {
+            primaryStage.getScene().setFill(javafx.scene.paint.Color.web(currentLibraryBg));
+
+            // Update root container
+            if (primaryStage.getScene().getRoot() instanceof BorderPane) {
+                BorderPane root = (BorderPane) primaryStage.getScene().getRoot();
+                root.setStyle("-fx-background-color: " + currentLibraryBg + ";");
+            }
+        }
     }
 
     private void updateCardThemes() {
@@ -322,8 +350,9 @@ public class LibraryController {
                 prefs.put(PREF_TEXT_COLOR, currentTextColor);
                 prefs.put(PREF_HOVER_COLOR, currentHoverColor);
 
-                // Apply theme
+                // Apply theme to all components
                 applyLibraryTheme();
+                updateMainSceneBackground();
             }
         });
     }
