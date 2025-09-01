@@ -275,9 +275,152 @@ public class LibraryController {
     }
 
     private void editMangaItem(MangaItem item) {
-        // Implementation for editing manga item (title, cover)
-        // This would open a dialog similar to addSeriesFolder
-        System.out.println("Edit: " + item.getTitle());
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Edit Item");
+        dialog.setHeaderText("Edit " + (item instanceof MangaSeries ? "series" : "manga") + " details");
+        dialog.initOwner(primaryStage);
+
+        // Create form
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(20, 150, 10, 10));
+
+        // Title field
+        TextField titleField = new TextField();
+        titleField.setPromptText("Title");
+        titleField.setText(item.getTitle());
+
+        // Cover selection
+        Button selectCoverBtn = new Button("Change Cover Image");
+        Label coverPathLabel = new Label("Current cover will be kept");
+        final File[] newCover = {null};
+
+        selectCoverBtn.setOnAction(e -> {
+            FileChooser coverChooser = new FileChooser();
+            coverChooser.setTitle("Select New Cover Image");
+            coverChooser.getExtensionFilters().addAll(
+                    new FileChooser.ExtensionFilter("Image Files", "*.png", "*.jpg", "*.jpeg")
+            );
+            File cover = coverChooser.showOpenDialog(dialog.getOwner());
+            if (cover != null) {
+                newCover[0] = cover;
+                coverPathLabel.setText("New: " + cover.getName());
+            }
+        });
+
+        // Current cover preview (optional)
+        ImageView currentCoverPreview = new ImageView();
+        Image currentCover = item.getCoverImage();
+        if (currentCover != null) {
+            currentCoverPreview.setImage(currentCover);
+            currentCoverPreview.setFitWidth(100);
+            currentCoverPreview.setFitHeight(140);
+            currentCoverPreview.setPreserveRatio(true);
+        }
+
+        // Layout
+        grid.add(new Label("Title:"), 0, 0);
+        grid.add(titleField, 1, 0);
+        grid.add(new Label("Cover:"), 0, 1);
+        grid.add(selectCoverBtn, 1, 1);
+        grid.add(coverPathLabel, 1, 2);
+        if (currentCover != null) {
+            grid.add(new Label("Current:"), 0, 3);
+            grid.add(currentCoverPreview, 1, 3);
+        }
+
+        dialog.getDialogPane().setContent(grid);
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+
+        // Handle the result
+        dialog.showAndWait().ifPresent(result -> {
+            if (result == ButtonType.OK) {
+                boolean changed = false;
+
+                // Update title if changed
+                if (!titleField.getText().equals(item.getTitle())) {
+                    item.setTitle(titleField.getText());
+                    changed = true;
+                }
+
+                if (newCover[0] != null) {
+                    if (item instanceof MangaSeries) {
+                        // Handle series cover update
+                        MangaSeries series = (MangaSeries) item;
+                        // Clear the current cover completely first
+                        series.setCoverImage((File) null);
+                        series.setCoverImagePath(null);
+                        System.gc();
+                        try {
+                            Thread.sleep(200); // Give more time for file handles to be released
+                        } catch (InterruptedException ignored) {}
+
+                        series.setCoverImage(newCover[0]);
+                        changed = true;
+                    } else {
+                        // Handle individual manga cover update
+                        item.clearCoverImage();
+                        if (updateMangaCover(item, newCover[0])) {
+                            changed = true;
+                        } else {
+                            showError("Failed to update cover image. Please try closing and reopening the file if the issue persists.");
+                        }
+                    }
+                }
+
+                if (changed) {
+                    // Refresh the grid to show updated information
+                    refreshGrid();
+
+                    // Save the updated library
+                    com.mangaviewer.util.DataPersistence.saveLibrary(this);
+
+                    // Show success message
+                    Alert success = new Alert(Alert.AlertType.INFORMATION);
+                    success.setTitle("Success");
+                    success.setHeaderText(null);
+                    success.setContentText("Item updated successfully!");
+                    success.showAndWait();
+                }
+            }
+        });
+    }
+
+    private boolean updateMangaCover(MangaItem item, File newCoverImage) {
+        try {
+            // First, clear any existing image references to release file handles
+            item.setCoverImage(null);
+            System.gc(); // Suggest garbage collection to release resources
+
+            // Small delay to ensure file handles are released
+            Thread.sleep(100);
+
+            // Clean up old cached covers first (this also helps release handles)
+            CBZHandler.cleanOldCachedCovers(item.getFile());
+
+            // Now attempt to replace the cover
+            if (CBZHandler.replaceCover(item.getFile(), newCoverImage)) {
+                // Wait a moment for file system to settle
+                Thread.sleep(50);
+
+                // Extract the new cover and update the item
+                Image newCover = CBZHandler.extractCover(item.getFile());
+                if (newCover != null) {
+                    item.setCoverImage(newCover);
+                    // Update the cached cover path
+                    String cachedPath = CBZHandler.getCachedCoverPath(item.getFile());
+                    if (cachedPath != null) {
+                        item.setCoverImagePath(cachedPath);
+                    }
+                    return true;
+                }
+            }
+            return false;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
     }
 
     private void deleteMangaItem(MangaItem item) {

@@ -3,6 +3,8 @@ package com.mangaviewer.model;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.image.Image;
+
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.nio.file.Files;
@@ -95,12 +97,63 @@ public class MangaSeries extends MangaItem {
 
     public void setCoverImage(File coverFile) {
         try {
-            // Copy cover to series folder
+            // First, completely release any existing cover image
+            if (this.coverImage != null) {
+                this.coverImage = null;
+            }
+
+            // Also clear the path to ensure no references remain
+            String oldCoverPath = this.coverImagePath;
+            this.coverImagePath = null;
+
+            // Force garbage collection to release file handles
+            System.gc();
+            Thread.sleep(100);
+
+            // Create destination file
             File destCover = new File(seriesFolder, "series_cover.jpg");
+
+            // If there's an existing cover file, delete it first
+            if (destCover.exists()) {
+                // Try multiple times with delays if needed
+                boolean deleted = false;
+                for (int i = 0; i < 5; i++) {
+                    if (destCover.delete()) {
+                        deleted = true;
+                        break;
+                    }
+                    Thread.sleep(100);
+                    System.gc();
+                }
+
+                if (!deleted) {
+                    // If we can't delete, use a new filename with timestamp
+                    destCover = new File(seriesFolder, "series_cover_" + System.currentTimeMillis() + ".jpg");
+                }
+            }
+
+            // Copy the new cover file
             Files.copy(coverFile.toPath(), destCover.toPath(), StandardCopyOption.REPLACE_EXISTING);
 
+            // Load the image into memory without keeping file handles
+            // Use ByteArrayInputStream to avoid file handle issues
+            byte[] imageData = Files.readAllBytes(destCover.toPath());
+            ByteArrayInputStream bis = new ByteArrayInputStream(imageData);
+
+            this.coverImage = new Image(bis);
             this.coverImagePath = destCover.getAbsolutePath();
-            this.coverImage = new Image(new FileInputStream(destCover));
+
+            // Close the stream
+            bis.close();
+
+            // Clean up any old cover files if we had to use a new name
+            if (oldCoverPath != null && !oldCoverPath.equals(destCover.getAbsolutePath())) {
+                File oldFile = new File(oldCoverPath);
+                if (oldFile.exists()) {
+                    oldFile.delete();
+                }
+            }
+
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -113,8 +166,12 @@ public class MangaSeries extends MangaItem {
             File savedCover = new File(seriesFolder, "series_cover.jpg");
             if (savedCover.exists()) {
                 try {
-                    coverImage = new Image(new FileInputStream(savedCover));
+                    // Load image into memory without keeping file handles
+                    byte[] imageData = Files.readAllBytes(savedCover.toPath());
+                    ByteArrayInputStream bis = new ByteArrayInputStream(imageData);
+                    coverImage = new Image(bis);
                     coverImagePath = savedCover.getAbsolutePath();
+                    bis.close();
                 } catch (Exception e) {
                     // Use default folder icon
                     coverImage = createDefaultSeriesIcon();

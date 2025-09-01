@@ -67,42 +67,63 @@ public class CBZHandler {
      * Replace cover image in CBZ file
      */
     public static boolean replaceCover(File cbzFile, File newCoverImage) {
-        File tempFile = new File(cbzFile.getParent(), "temp_" + cbzFile.getName());
+        // Clean up any cached covers first to release file handles
+        cleanOldCachedCovers(cbzFile);
+
+        File tempFile = new File(cbzFile.getParent(), "temp_" + System.currentTimeMillis() + "_" + cbzFile.getName());
+        ZipFile zipFile = null;
+        ZipOutputStream zos = null;
 
         try {
-            // Create temp file with new cover
-            try (ZipFile zipFile = new ZipFile(cbzFile);
-                 ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(tempFile))) {
+            // Force garbage collection to release any lingering file handles
+            System.gc();
+            Thread.sleep(100);
 
-                // First, add the new cover
-                ZipEntry newCoverEntry = new ZipEntry(COVER_FILE_NAME);
-                zos.putNextEntry(newCoverEntry);
-                Files.copy(newCoverImage.toPath(), zos);
-                zos.closeEntry();
+            zipFile = new ZipFile(cbzFile);
+            zos = new ZipOutputStream(new FileOutputStream(tempFile));
 
-                // Copy all other entries except old cover
-                Enumeration<? extends ZipEntry> entries = zipFile.entries();
-                while (entries.hasMoreElements()) {
-                    ZipEntry entry = entries.nextElement();
+            // First, add the new cover
+            ZipEntry newCoverEntry = new ZipEntry(COVER_FILE_NAME);
+            zos.putNextEntry(newCoverEntry);
+            Files.copy(newCoverImage.toPath(), zos);
+            zos.closeEntry();
 
-                    // Skip if it's an existing cover file
-                    if (isCoverFile(entry.getName())) {
-                        continue;
-                    }
+            // Copy all other entries except old cover
+            Enumeration<? extends ZipEntry> entries = zipFile.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
 
-                    zos.putNextEntry(new ZipEntry(entry.getName()));
-                    if (!entry.isDirectory()) {
-                        try (InputStream is = zipFile.getInputStream(entry)) {
-                            byte[] buffer = new byte[1024];
-                            int len;
-                            while ((len = is.read(buffer)) > 0) {
-                                zos.write(buffer, 0, len);
-                            }
+                // Skip if it's an existing cover file
+                if (isCoverFile(entry.getName())) {
+                    continue;
+                }
+
+                zos.putNextEntry(new ZipEntry(entry.getName()));
+                if (!entry.isDirectory()) {
+                    try (InputStream is = zipFile.getInputStream(entry)) {
+                        byte[] buffer = new byte[1024];
+                        int len;
+                        while ((len = is.read(buffer)) > 0) {
+                            zos.write(buffer, 0, len);
                         }
                     }
-                    zos.closeEntry();
                 }
+                zos.closeEntry();
             }
+
+            // Close streams explicitly before file operations
+            if (zos != null) {
+                zos.close();
+                zos = null;
+            }
+            if (zipFile != null) {
+                zipFile.close();
+                zipFile = null;
+            }
+
+            // Force garbage collection again
+            System.gc();
+            Thread.sleep(50);
 
             // Replace original file with temp file
             Files.move(tempFile.toPath(), cbzFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
@@ -110,11 +131,23 @@ public class CBZHandler {
 
         } catch (Exception e) {
             e.printStackTrace();
+            return false;
+        } finally {
+            // Ensure resources are closed
+            try {
+                if (zos != null) zos.close();
+            } catch (Exception e) { /* ignore */ }
+            try {
+                if (zipFile != null) zipFile.close();
+            } catch (Exception e) { /* ignore */ }
+
             // Clean up temp file if it exists
             if (tempFile.exists()) {
-                tempFile.delete();
+                try {
+                    Thread.sleep(100);
+                    tempFile.delete();
+                } catch (Exception e) { /* ignore */ }
             }
-            return false;
         }
     }
 

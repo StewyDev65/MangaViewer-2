@@ -67,6 +67,27 @@ public class DataPersistence {
                     }
                 }
 
+                if (item instanceof MangaSeries) {
+                    data.isSeries = true;
+                    MangaSeries series = (MangaSeries) item;
+                    data.seriesFolder = series.getSeriesFolder().getAbsolutePath();
+
+                    // Ensure cover path is updated
+                    if (series.getCoverImagePath() != null) {
+                        data.coverImagePath = series.getCoverImagePath();
+                    }
+
+                    // Save manga files in series
+                    data.seriesContent = new ArrayList<>();
+                    for (MangaItem manga : series.getMangaFiles()) {
+                        LibraryItemData mangaData = new LibraryItemData();
+                        mangaData.title = manga.getTitle();
+                        mangaData.filePath = manga.getFile().getAbsolutePath();
+                        mangaData.coverImagePath = manga.getCoverImagePath();
+                        data.seriesContent.add(mangaData);
+                    }
+                }
+
                 libraryData.add(data);
             }
 
