@@ -200,7 +200,7 @@ public class MangaViewer {
             pageViewLeft.fitHeightProperty().bind(viewArea.heightProperty().multiply(0.95));
 
             // Add in manga order (right to left)
-            pageContainer.getChildren().addAll(pageViewLeft, pageViewRight);
+            pageContainer.getChildren().addAll(pageViewRight, pageViewLeft);
             pageContainer.setSpacing(10);
         } else {
             // Single page mode

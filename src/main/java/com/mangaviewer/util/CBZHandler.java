@@ -35,35 +35,10 @@ public class CBZHandler {
     };
 
     /**
-     * Extract cover image from CBZ file
+     * Extract cover image from CBZ file (uses caching)
      */
     public static Image extractCover(File cbzFile) {
-        try (ZipFile zipFile = new ZipFile(cbzFile)) {
-            // First try the standard cover name
-            ZipEntry coverEntry = zipFile.getEntry(COVER_FILE_NAME);
-
-            // If not found, try alternatives
-            if (coverEntry == null) {
-                for (String altName : COVER_ALTERNATIVES) {
-                    coverEntry = zipFile.getEntry(altName);
-                    if (coverEntry != null) break;
-                }
-            }
-
-            // If still not found, get the first image
-            if (coverEntry == null) {
-                coverEntry = findFirstImage(zipFile);
-            }
-
-            if (coverEntry != null) {
-                try (InputStream is = zipFile.getInputStream(coverEntry)) {
-                    return new Image(is);
-                }
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return null;
+        return extractAndCacheCover(cbzFile);
     }
 
     /**
@@ -168,30 +143,40 @@ public class CBZHandler {
     }
 
     /**
-     * Extract cover to temp file for saving
+     * Extract and cache cover image from CBZ file
      */
-    public static File extractCoverToTemp(File cbzFile) {
+    public static Image extractAndCacheCover(File cbzFile) {
+        // Try to load from cache first
+        File cacheDir = new File(System.getProperty("user.home"), ".manga-viewer/covers");
+        if (!cacheDir.exists()) {
+            cacheDir.mkdirs();
+        }
+
+        // Create cache filename based on file path and modification time
+        String cacheFileName = cbzFile.getName() + "_" + cbzFile.lastModified() + ".jpg";
+        File cachedCover = new File(cacheDir, cacheFileName);
+
+        // If cached cover exists and is valid, use it
+        if (cachedCover.exists()) {
+            try {
+                return new Image(new FileInputStream(cachedCover));
+            } catch (Exception e) {
+                // Cache is corrupted, will re-extract
+                cachedCover.delete();
+            }
+        }
+
+        // Clean up old cached versions
+        cleanOldCachedCovers(cbzFile);
+
+        // Extract cover from CBZ
         try (ZipFile zipFile = new ZipFile(cbzFile)) {
-            ZipEntry coverEntry = zipFile.getEntry(COVER_FILE_NAME);
-
-            if (coverEntry == null) {
-                for (String altName : COVER_ALTERNATIVES) {
-                    coverEntry = zipFile.getEntry(altName);
-                    if (coverEntry != null) break;
-                }
-            }
-
-            if (coverEntry == null) {
-                coverEntry = findFirstImage(zipFile);
-            }
+            ZipEntry coverEntry = findCoverEntry(zipFile);
 
             if (coverEntry != null) {
-                String extension = coverEntry.getName().substring(coverEntry.getName().lastIndexOf('.'));
-                File tempFile = File.createTempFile("manga_cover_", extension);
-                tempFile.deleteOnExit();
-
+                // Extract to cache
                 try (InputStream is = zipFile.getInputStream(coverEntry);
-                     FileOutputStream fos = new FileOutputStream(tempFile)) {
+                     FileOutputStream fos = new FileOutputStream(cachedCover)) {
 
                     byte[] buffer = new byte[1024];
                     int len;
@@ -199,10 +184,82 @@ public class CBZHandler {
                         fos.write(buffer, 0, len);
                     }
                 }
-                return tempFile;
+
+                // Load and return the cached image
+                return new Image(new FileInputStream(cachedCover));
             }
         } catch (Exception e) {
             e.printStackTrace();
+        }
+
+        return null;
+    }
+
+    /**
+     * Find cover entry in zip file
+     */
+    private static ZipEntry findCoverEntry(ZipFile zipFile) {
+        // First try the standard cover name
+        ZipEntry coverEntry = zipFile.getEntry(COVER_FILE_NAME);
+
+        // If not found, try alternatives
+        if (coverEntry == null) {
+            for (String altName : COVER_ALTERNATIVES) {
+                coverEntry = zipFile.getEntry(altName);
+                if (coverEntry != null) break;
+            }
+        }
+
+        // If still not found, get the first image
+        if (coverEntry == null) {
+            coverEntry = findFirstImage(zipFile);
+        }
+
+        return coverEntry;
+    }
+
+    /**
+     * Get cached cover path for a CBZ file
+     */
+    public static String getCachedCoverPath(File cbzFile) {
+        File cacheDir = new File(System.getProperty("user.home"), ".manga-viewer/covers");
+        String cacheFileName = cbzFile.getName() + "_" + cbzFile.lastModified() + ".jpg";
+        File cachedCover = new File(cacheDir, cacheFileName);
+        return cachedCover.exists() ? cachedCover.getAbsolutePath() : null;
+    }
+
+    /**
+     * Clean up old cached covers for a file (when file is modified)
+     */
+    public static void cleanOldCachedCovers(File cbzFile) {
+        File cacheDir = new File(System.getProperty("user.home"), ".manga-viewer/covers");
+        if (!cacheDir.exists()) return;
+
+        String filePrefix = cbzFile.getName() + "_";
+        String currentCache = cbzFile.getName() + "_" + cbzFile.lastModified() + ".jpg";
+
+        File[] cacheFiles = cacheDir.listFiles((dir, name) ->
+                name.startsWith(filePrefix) && !name.equals(currentCache)
+        );
+
+        if (cacheFiles != null) {
+            for (File oldCache : cacheFiles) {
+                oldCache.delete();
+            }
+        }
+    }
+
+    /**
+     * Extract cover to temp file (for backward compatibility)
+     */
+    public static File extractCoverToTemp(File cbzFile) {
+        // Extract and cache the cover
+        Image cover = extractAndCacheCover(cbzFile);
+        if (cover != null) {
+            String cachedPath = getCachedCoverPath(cbzFile);
+            if (cachedPath != null) {
+                return new File(cachedPath);
+            }
         }
         return null;
     }

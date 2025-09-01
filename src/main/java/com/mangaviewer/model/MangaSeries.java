@@ -41,13 +41,15 @@ public class MangaSeries extends MangaItem {
             for (File file : files) {
                 try {
                     MangaItem manga = new MangaItem(file);
+
+                    // Use cached cover extraction
                     Image cover = CBZHandler.extractCover(file);
                     if (cover != null) {
                         manga.setCoverImage(cover);
-                        // Save cover path for persistence
-                        File tempCover = CBZHandler.extractCoverToTemp(file);
-                        if (tempCover != null) {
-                            manga.setCoverImagePath(tempCover.getAbsolutePath());
+                        // Save the cached cover path for persistence
+                        String cachedPath = CBZHandler.getCachedCoverPath(file);
+                        if (cachedPath != null) {
+                            manga.setCoverImagePath(cachedPath);
                         }
                     }
                     mangaFiles.add(manga);
@@ -132,6 +134,10 @@ public class MangaSeries extends MangaItem {
     public ObservableList<MangaItem> getMangaFiles() {
         if (mangaFiles == null) {
             mangaFiles = FXCollections.observableArrayList();
+            loadMangaFiles();
+        } else if (mangaFiles.isEmpty()) {
+            // If the list exists but is empty, try loading again
+            // This handles the case where files were added after initial load
             loadMangaFiles();
         }
         return mangaFiles;

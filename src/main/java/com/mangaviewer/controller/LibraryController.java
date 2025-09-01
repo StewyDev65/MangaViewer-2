@@ -128,7 +128,15 @@ public class LibraryController {
             for (File file : files) {
                 try {
                     MangaItem manga = new MangaItem(file);
-                    manga.setCoverImage(CBZHandler.extractCover(file));
+                    Image cover = CBZHandler.extractCover(file);
+                    if (cover != null) {
+                        manga.setCoverImage(cover);
+                        // Save the cached cover path
+                        String cachedPath = CBZHandler.getCachedCoverPath(file);
+                        if (cachedPath != null) {
+                            manga.setCoverImagePath(cachedPath);
+                        }
+                    }
                     currentLibrary.add(manga);
                     addMangaCard(manga);
                 } catch (Exception e) {
@@ -231,6 +239,11 @@ public class LibraryController {
     }
 
     private void navigateToSeries(MangaSeries series) {
+        // Ensure manga files are loaded with covers
+        if (series.getMangaFiles().isEmpty()) {
+            series.loadMangaFiles();
+        }
+
         navigationStack.push(series);
         currentLibrary = series.getMangaFiles();
         refreshGrid();

@@ -1,6 +1,5 @@
 package com.mangaviewer.util;
 
-import com.google.gson.reflect.TypeToken;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonWriter;
 import com.mangaviewer.controller.LibraryController;
@@ -15,6 +14,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import com.google.gson.*;
+import com.google.gson.reflect.TypeToken;
 
 public class DataPersistence {
 
@@ -117,29 +117,10 @@ public class DataPersistence {
                         series.setCoverImagePath(data.coverImagePath);
                     }
 
-                    // Load series content if saved
-                    if (data.seriesContent != null) {
-                        ObservableList<MangaItem> mangaFiles = FXCollections.observableArrayList();
-                        for (LibraryItemData mangaData : data.seriesContent) {
-                            File mangaFile = new File(mangaData.filePath);
-                            if (mangaFile.exists()) {
-                                MangaItem manga = new MangaItem(mangaFile);
-                                manga.setTitle(mangaData.title);
-                                if (mangaData.coverImagePath != null) {
-                                    manga.setCoverImagePath(mangaData.coverImagePath);
-                                } else {
-                                    // Extract cover from CBZ
-                                    manga.setCoverImage(CBZHandler.extractCover(mangaFile));
-                                }
-                                mangaFiles.add(manga);
-                            }
-                        }
-                        // Set the loaded manga files
-                        series.getMangaFiles().setAll(mangaFiles);
-                    } else {
-                        // Load from folder
-                        series.loadMangaFiles();
-                    }
+                    // Always reload manga files from the folder to ensure covers are extracted
+                    // This ensures covers are always available even after restart
+                    series.loadMangaFiles();
+
                     item = series;
                 } else {
                     item = new MangaItem(file);
