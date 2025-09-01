@@ -349,9 +349,7 @@ public class LibraryController {
                         // Handle series cover update
                         MangaSeries series = (MangaSeries) item;
                         // Clear the current cover completely first
-                        series.setCoverImage((File) null);
-                        series.setCoverImagePath(null);
-                        System.gc();
+                        series.clearCoverImage();
                         try {
                             Thread.sleep(200); // Give more time for file handles to be released
                         } catch (InterruptedException ignored) {}

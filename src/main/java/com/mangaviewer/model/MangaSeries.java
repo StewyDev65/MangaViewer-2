@@ -110,6 +110,11 @@ public class MangaSeries extends MangaItem {
             System.gc();
             Thread.sleep(100);
 
+            // If coverFile is null, we're just clearing the cover
+            if (coverFile == null) {
+                return;
+            }
+
             // Create destination file
             File destCover = new File(seriesFolder, "series_cover.jpg");
 
@@ -157,6 +162,14 @@ public class MangaSeries extends MangaItem {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    public void clearCoverImage() {
+        if (this.coverImage != null) {
+            this.coverImage = null;
+        }
+        this.coverImagePath = null;
+        System.gc();
     }
 
     @Override
