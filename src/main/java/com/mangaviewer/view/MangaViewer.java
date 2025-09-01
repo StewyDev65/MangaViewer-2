@@ -48,6 +48,9 @@ public class MangaViewer {
     private boolean twoPageMode;
     private boolean pageBuffer; // Shifts pages by 1 in two-page mode
 
+    private static final String PREF_SWAP_PAGE_ORDER = "viewer_swap_page_order";
+    private boolean swapPageOrder; // New field for page order
+
     public MangaViewer(MangaItem manga, Stage parentStage) {
         this.manga = manga;
         this.viewerStage = new Stage();
@@ -58,6 +61,7 @@ public class MangaViewer {
         currentBgColor = prefs.get(PREF_BG_COLOR, "#1a1a1a");
         twoPageMode = prefs.getBoolean(PREF_TWO_PAGE, false);
         pageBuffer = prefs.getBoolean(PREF_PAGE_BUFFER, false);
+        swapPageOrder = prefs.getBoolean(PREF_SWAP_PAGE_ORDER, false); // Add this line
 
         loadPages();
         initializeViewer();
@@ -199,8 +203,12 @@ public class MangaViewer {
             pageViewLeft.fitWidthProperty().bind(viewArea.widthProperty().multiply(0.47));
             pageViewLeft.fitHeightProperty().bind(viewArea.heightProperty().multiply(0.95));
 
-            // Add in manga order (right to left)
-            pageContainer.getChildren().addAll(pageViewRight, pageViewLeft);
+            // Add in order based on swap setting
+            if (swapPageOrder) {
+                pageContainer.getChildren().addAll(pageViewLeft, pageViewRight);
+            } else {
+                pageContainer.getChildren().addAll(pageViewRight, pageViewLeft);
+            }
             pageContainer.setSpacing(10);
         } else {
             // Single page mode
@@ -461,14 +469,22 @@ public class MangaViewer {
         bufferCheckbox.setSelected(pageBuffer);
         bufferCheckbox.setDisable(!twoPageMode);
 
-        // Enable/disable buffer based on mode selection
+        // Page order swap checkbox (only for two-page mode)
+        CheckBox swapOrderCheckbox = new CheckBox("Swap page order (left ↔ right)");
+        swapOrderCheckbox.setSelected(swapPageOrder);
+        swapOrderCheckbox.setDisable(!twoPageMode);
+
+        // Enable/disable checkboxes based on mode selection
         modeGroup.selectedToggleProperty().addListener((obs, old, newVal) -> {
-            bufferCheckbox.setDisable(newVal == singlePageRb);
+            boolean isTwoPage = (newVal == twoPageRb);
+            bufferCheckbox.setDisable(!isTwoPage);
+            swapOrderCheckbox.setDisable(!isTwoPage);
         });
 
         // Info label
         Label infoLabel = new Label("Two-page mode displays pages right-to-left (manga style).\n" +
-                "Page buffer shows the first page (cover) alone, then pairs pages 1-2, 3-4, etc.");
+                "Page buffer shows the first page (cover) alone, then pairs pages 1-2, 3-4, etc.\n" +
+                "Swap page order reverses the left-right positioning of pages.");
         infoLabel.setWrapText(true);
         infoLabel.setStyle("-fx-text-fill: #a0a0a0; -fx-font-size: 11px;");
 
@@ -477,8 +493,9 @@ public class MangaViewer {
         grid.add(twoPageRb, 1, 1);
         grid.add(new Separator(), 0, 2, 2, 1);
         grid.add(bufferCheckbox, 0, 3, 2, 1);
-        grid.add(new Separator(), 0, 4, 2, 1);
-        grid.add(infoLabel, 0, 5, 2, 1);
+        grid.add(swapOrderCheckbox, 0, 4, 2, 1);
+        grid.add(new Separator(), 0, 5, 2, 1);
+        grid.add(infoLabel, 0, 6, 2, 1);
 
         dialog.getDialogPane().setContent(grid);
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
@@ -487,19 +504,22 @@ public class MangaViewer {
             if (result == ButtonType.OK) {
                 boolean newTwoPageMode = twoPageRb.isSelected();
                 boolean newPageBuffer = bufferCheckbox.isSelected();
+                boolean newSwapOrder = swapOrderCheckbox.isSelected();
 
-                if (newTwoPageMode != twoPageMode || newPageBuffer != pageBuffer) {
+                if (newTwoPageMode != twoPageMode || newPageBuffer != pageBuffer || newSwapOrder != swapPageOrder) {
                     twoPageMode = newTwoPageMode;
                     pageBuffer = newPageBuffer;
+                    swapPageOrder = newSwapOrder;
 
                     // Save preferences
                     prefs.putBoolean(PREF_TWO_PAGE, twoPageMode);
                     prefs.putBoolean(PREF_PAGE_BUFFER, pageBuffer);
+                    prefs.putBoolean(PREF_SWAP_PAGE_ORDER, swapPageOrder); // Save new preference
 
                     // Update button icon
                     pageModeButton.setText(twoPageMode ? "📖" : "📄");
 
-                    // Rebuild page views
+                    // Rebuild page views with new order
                     setupPageViews();
 
                     // Update slider settings
