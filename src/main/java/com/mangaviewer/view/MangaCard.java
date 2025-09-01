@@ -111,6 +111,10 @@ public class MangaCard extends VBox {
         titleLabel.setMaxWidth(CARD_WIDTH - 10);
         titleLabel.setAlignment(Pos.CENTER);
 
+        // Set initial font size (will be scaled later)
+        titleLabel.setStyle("-fx-text-fill: #e0e0e0; -fx-font-size: 12px; -fx-font-weight: normal; " +
+                "-fx-alignment: center; -fx-text-alignment: center; -fx-padding: 5 3 3 3;");
+
         getChildren().addAll(coverContainer, titleLabel);
 
         // Add hover effect
@@ -147,8 +151,17 @@ public class MangaCard extends VBox {
             coverView.setFitHeight(newCoverHeight - 10);
         }
 
-        // Update title label max width
+        // Update title label max width and font size
         titleLabel.setMaxWidth(newWidth - 10);
+
+        // Scale font size with multiplier (base font size is 12px)
+        double baseFontSize = 12.0;
+        double scaledFontSize = baseFontSize * multiplier;
+
+        // Update title label style with scaled font size
+        titleLabel.setStyle("-fx-text-fill: " + textColor + "; -fx-font-size: " + scaledFontSize + "px; " +
+                "-fx-font-weight: normal; -fx-alignment: center; -fx-text-alignment: center; " +
+                "-fx-padding: " + (5 * multiplier) + " " + (3 * multiplier) + " " + (3 * multiplier) + " " + (3 * multiplier) + ";");
     }
 
     public void applyTheme(String cardBg, String textColor, String hoverColor) {
@@ -160,9 +173,13 @@ public class MangaCard extends VBox {
         setStyle("-fx-background-color: " + cardBg + "; -fx-background-radius: 5; -fx-border-radius: 5; " +
                 "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.3), 5, 0, 0, 2); -fx-cursor: hand; -fx-padding: 5;");
 
-        // Update title color
-        titleLabel.setStyle("-fx-text-fill: " + textColor + "; -fx-font-size: 12px; -fx-font-weight: normal; " +
-                "-fx-alignment: center; -fx-text-alignment: center; -fx-padding: 5 3 3 3;");
+        // Update title color with scaled font size
+        double baseFontSize = 12.0;
+        double scaledFontSize = baseFontSize * sizeMultiplier;
+
+        titleLabel.setStyle("-fx-text-fill: " + textColor + "; -fx-font-size: " + scaledFontSize + "px; " +
+                "-fx-font-weight: normal; -fx-alignment: center; -fx-text-alignment: center; " +
+                "-fx-padding: " + (5 * sizeMultiplier) + " " + (3 * sizeMultiplier) + " " + (3 * sizeMultiplier) + " " + (3 * sizeMultiplier) + ";");
 
         // Update hover effect
         setOnMouseEntered(e -> {
