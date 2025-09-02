@@ -52,7 +52,7 @@ public class MangaCard extends VBox {
         coverContainer.setMaxHeight(COVER_HEIGHT);
         coverContainer.getStyleClass().add("cover-container");
 
-        // Create cover image view
+        // Create cover image view FIRST (so it's in the background)
         coverView = new ImageView();
         coverView.setFitWidth(CARD_WIDTH - 10);
         coverView.setFitHeight(COVER_HEIGHT - 10);
@@ -69,7 +69,19 @@ public class MangaCard extends VBox {
             createPlaceholderCover();
         }
 
-        // Create edit controls (shown on hover)
+        // Add cover image to container FIRST (background layer)
+        coverContainer.getChildren().add(coverView);
+
+        // Add series indicator if it's a series (middle layer)
+        if (mangaItem instanceof MangaSeries) {
+            Label seriesIndicator = new Label("📁");
+            seriesIndicator.getStyleClass().add("series-indicator");
+            StackPane.setAlignment(seriesIndicator, Pos.TOP_LEFT);
+            StackPane.setMargin(seriesIndicator, new Insets(5));
+            coverContainer.getChildren().add(seriesIndicator);
+        }
+
+        // Create edit controls (shown on hover) - TOP layer
         editControls = new HBox(5);
         editControls.setAlignment(Pos.TOP_RIGHT);
         editControls.setPadding(new Insets(5));
@@ -92,16 +104,8 @@ public class MangaCard extends VBox {
 
         editControls.getChildren().addAll(editBtn, deleteBtn);
 
-        // Add series indicator if it's a series
-        if (mangaItem instanceof MangaSeries) {
-            Label seriesIndicator = new Label("📁");
-            seriesIndicator.getStyleClass().add("series-indicator");
-            StackPane.setAlignment(seriesIndicator, Pos.TOP_LEFT);
-            StackPane.setMargin(seriesIndicator, new Insets(5));
-            coverContainer.getChildren().add(seriesIndicator);
-        }
-
-        coverContainer.getChildren().addAll(coverView, editControls);
+        // Add edit controls LAST (so they appear on top)
+        coverContainer.getChildren().add(editControls);
         StackPane.setAlignment(editControls, Pos.TOP_RIGHT);
 
         // Create title label
