@@ -1,0 +1,4 @@
+ - Page shift don't currently work since page-spread system was implemented I believe.
+ - arrows at bottom of viewer are wrong direction
+ - Save page you are on and go back when reopening
+ - subdirectories in series folder support?
