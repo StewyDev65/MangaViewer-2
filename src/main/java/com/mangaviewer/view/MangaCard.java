@@ -11,6 +11,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.layout.HBox;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
 
 import com.mangaviewer.model.MangaItem;
 import com.mangaviewer.model.MangaSeries;
@@ -24,6 +25,8 @@ public class MangaCard extends VBox {
     private ImageView coverView;
     private Label titleLabel;
     private HBox editControls;
+    private Rectangle progressBar;
+    private Label progressLabel;
     private Runnable onEditAction;
     private Runnable onDeleteAction;
 
@@ -74,12 +77,15 @@ public class MangaCard extends VBox {
 
         // Add series indicator if it's a series (middle layer)
         if (mangaItem instanceof MangaSeries) {
-            Label seriesIndicator = new Label("📁");
+            Label seriesIndicator = new Label("📚");
             seriesIndicator.getStyleClass().add("series-indicator");
             StackPane.setAlignment(seriesIndicator, Pos.TOP_LEFT);
             StackPane.setMargin(seriesIndicator, new Insets(5));
             coverContainer.getChildren().add(seriesIndicator);
         }
+
+        // Add reading status indicator
+        createReadingStatusIndicator(coverContainer);
 
         // Create edit controls (shown on hover) - TOP layer
         editControls = new HBox(5);
@@ -119,7 +125,10 @@ public class MangaCard extends VBox {
         titleLabel.setStyle("-fx-text-fill: #e0e0e0; -fx-font-size: 12px; -fx-font-weight: normal; " +
                 "-fx-alignment: center; -fx-text-alignment: center; -fx-padding: 5 3 3 3;");
 
-        getChildren().addAll(coverContainer, titleLabel);
+        // Create progress indicator section
+        VBox progressSection = createProgressSection();
+
+        getChildren().addAll(coverContainer, titleLabel, progressSection);
 
         // Add hover effect
         setOnMouseEntered(e -> {
@@ -131,6 +140,118 @@ public class MangaCard extends VBox {
             editControls.setVisible(false);
             setEffect(null);
         });
+    }
+
+    private void createReadingStatusIndicator(StackPane coverContainer) {
+        if (mangaItem.isCompleted()) {
+            // Show completed badge
+            Label completedBadge = new Label("✓");
+            completedBadge.setStyle("-fx-background-color: rgba(0, 200, 0, 0.9); -fx-text-fill: white; " +
+                    "-fx-font-size: 16px; -fx-font-weight: bold; -fx-background-radius: 15; " +
+                    "-fx-min-width: 30; -fx-min-height: 30; -fx-alignment: center;");
+            completedBadge.getStyleClass().add("completed-badge");
+            StackPane.setAlignment(completedBadge, Pos.BOTTOM_RIGHT);
+            StackPane.setMargin(completedBadge, new Insets(0, 8, 8, 0));
+            coverContainer.getChildren().add(completedBadge);
+        } else if (mangaItem.hasBeenRead()) {
+            // Show in-progress badge
+            Label inProgressBadge = new Label("📖");
+            inProgressBadge.setStyle("-fx-background-color: rgba(255, 140, 0, 0.9); -fx-text-fill: white; " +
+                    "-fx-font-size: 12px; -fx-background-radius: 12; " +
+                    "-fx-min-width: 24; -fx-min-height: 24; -fx-alignment: center;");
+            inProgressBadge.getStyleClass().add("in-progress-badge");
+            StackPane.setAlignment(inProgressBadge, Pos.BOTTOM_RIGHT);
+            StackPane.setMargin(inProgressBadge, new Insets(0, 8, 8, 0));
+            coverContainer.getChildren().add(inProgressBadge);
+        }
+    }
+
+    private VBox createProgressSection() {
+        VBox progressSection = new VBox(2);
+        progressSection.setAlignment(Pos.CENTER);
+
+        if (mangaItem.hasBeenRead() && mangaItem.getTotalPages() > 0) {
+            // Create progress bar
+            StackPane progressBarContainer = new StackPane();
+            progressBarContainer.setPrefWidth(CARD_WIDTH - 20);
+            progressBarContainer.setMaxWidth(CARD_WIDTH - 20);
+            progressBarContainer.setPrefHeight(4);
+            progressBarContainer.setMaxHeight(4);
+
+            // Background bar
+            Rectangle backgroundBar = new Rectangle(CARD_WIDTH - 20, 4);
+            backgroundBar.setFill(Color.web("#404040"));
+            backgroundBar.setArcWidth(2);
+            backgroundBar.setArcHeight(2);
+
+            // Progress bar
+            progressBar = new Rectangle(0, 4);
+            progressBar.setFill(mangaItem.isCompleted() ?
+                    Color.web("#00c800") : Color.web("#4080ff"));
+            progressBar.setArcWidth(2);
+            progressBar.setArcHeight(2);
+
+            // Update progress bar width
+            updateProgressBar();
+
+            progressBarContainer.getChildren().addAll(backgroundBar, progressBar);
+            StackPane.setAlignment(backgroundBar, Pos.CENTER_LEFT);
+            StackPane.setAlignment(progressBar, Pos.CENTER_LEFT);
+
+            // Progress text
+            progressLabel = new Label();
+            progressLabel.setStyle("-fx-text-fill: #a0a0a0; -fx-font-size: 10px;");
+            updateProgressLabel();
+
+            progressSection.getChildren().addAll(progressBarContainer, progressLabel);
+        }
+
+        return progressSection;
+    }
+
+    private void updateProgressBar() {
+        if (progressBar != null && mangaItem.getTotalPages() > 0) {
+            double progress = mangaItem.getReadingProgress();
+            double barWidth = (CARD_WIDTH - 20) * progress;
+            progressBar.setWidth(Math.max(0, barWidth));
+        }
+    }
+
+    private void updateProgressLabel() {
+        if (progressLabel != null) {
+            if (mangaItem.isCompleted()) {
+                progressLabel.setText("Completed");
+            } else if (mangaItem.hasBeenRead()) {
+                int currentPage = mangaItem.getCurrentPage() + 1;
+                int totalPages = mangaItem.getTotalPages();
+                double percentage = mangaItem.getReadingProgress() * 100;
+                progressLabel.setText(String.format("%d/%d (%.0f%%)", currentPage, totalPages, percentage));
+            } else {
+                progressLabel.setText("");
+            }
+        }
+    }
+
+    public void refreshProgress() {
+        // Remove old progress section and recreate it
+        if (getChildren().size() >= 3) {
+            getChildren().remove(2); // Remove progress section
+        }
+
+        // Update reading status indicator on cover
+        StackPane coverContainer = (StackPane) getChildren().get(0);
+
+        // Remove existing badges
+        coverContainer.getChildren().removeIf(node ->
+                node.getStyleClass().contains("completed-badge") ||
+                        node.getStyleClass().contains("in-progress-badge"));
+
+        // Add updated status indicator
+        createReadingStatusIndicator(coverContainer);
+
+        // Add updated progress section
+        VBox progressSection = createProgressSection();
+        getChildren().add(progressSection);
     }
 
     public void setCardSize(double multiplier) {
@@ -166,6 +287,9 @@ public class MangaCard extends VBox {
         titleLabel.setStyle("-fx-text-fill: " + textColor + "; -fx-font-size: " + scaledFontSize + "px; " +
                 "-fx-font-weight: normal; -fx-alignment: center; -fx-text-alignment: center; " +
                 "-fx-padding: " + (5 * multiplier) + " " + (3 * multiplier) + " " + (3 * multiplier) + " " + (3 * multiplier) + ";");
+
+        // Update progress bar if it exists
+        updateProgressBar();
     }
 
     public void applyTheme(String cardBg, String textColor, String hoverColor) {

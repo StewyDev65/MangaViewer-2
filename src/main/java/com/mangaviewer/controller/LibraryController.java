@@ -17,6 +17,7 @@ import com.mangaviewer.model.*;
 import com.mangaviewer.view.MangaCard;
 import com.mangaviewer.view.MangaViewer;
 import com.mangaviewer.util.CBZHandler;
+import com.mangaviewer.util.DataPersistence;
 
 import java.io.File;
 import java.util.List;
@@ -38,6 +39,7 @@ public class LibraryController {
 
     private Slider sizeSlider;
     private Button librarySettingsButton;
+    private Button progressButton;
     private Preferences prefs = Preferences.userNodeForPackage(LibraryController.class);
 
     private static final String PREF_CARD_SIZE = "library_card_size";
@@ -88,6 +90,12 @@ public class LibraryController {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
+        // Create reading progress button
+        progressButton = new Button("📊");
+        progressButton.getStyleClass().add("progress-button");
+        progressButton.setTooltip(new Tooltip("Reading Progress"));
+        progressButton.setOnAction(e -> showProgressDialog());
+
         // Create size slider
         sizeSlider = new Slider(0.5, 2.0, currentCardSize);
         sizeSlider.getStyleClass().add("size-slider");
@@ -112,7 +120,7 @@ public class LibraryController {
         librarySettingsButton.setTooltip(new Tooltip("Library Theme Settings"));
         librarySettingsButton.setOnAction(e -> showLibrarySettingsDialog());
 
-        topBar.getChildren().addAll(backButton, menuBar, spacer, sizeLabel, sizeSlider, librarySettingsButton);
+        topBar.getChildren().addAll(backButton, menuBar, spacer, progressButton, sizeLabel, sizeSlider, librarySettingsButton);
         mainView.setTop(topBar);
 
         // Create grid view for manga items
@@ -135,6 +143,150 @@ public class LibraryController {
 
         // Apply current theme
         applyLibraryTheme();
+    }
+
+    private void showProgressDialog() {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Reading Progress");
+        dialog.setHeaderText("Your manga reading statistics");
+        dialog.initOwner(primaryStage);
+
+        VBox content = new VBox(15);
+        content.setPadding(new Insets(20));
+
+        // Calculate statistics
+        int totalManga = 0;
+        int completedManga = 0;
+        int inProgressManga = 0;
+        int unreadManga = 0;
+        double totalProgress = 0.0;
+
+        for (MangaItem item : mainLibrary) {
+            if (item instanceof MangaSeries) {
+                MangaSeries series = (MangaSeries) item;
+                for (MangaItem seriesManga : series.getMangaFiles()) {
+                    totalManga++;
+                    if (seriesManga.isCompleted()) {
+                        completedManga++;
+                        totalProgress += 1.0;
+                    } else if (seriesManga.hasBeenRead()) {
+                        inProgressManga++;
+                        totalProgress += seriesManga.getReadingProgress();
+                    } else {
+                        unreadManga++;
+                    }
+                }
+            } else {
+                totalManga++;
+                if (item.isCompleted()) {
+                    completedManga++;
+                    totalProgress += 1.0;
+                } else if (item.hasBeenRead()) {
+                    inProgressManga++;
+                    totalProgress += item.getReadingProgress();
+                } else {
+                    unreadManga++;
+                }
+            }
+        }
+
+        double averageProgress = totalManga > 0 ? (totalProgress / totalManga) * 100 : 0;
+
+        // Create statistics labels
+        Label totalLabel = new Label("Total Manga: " + totalManga);
+        Label completedLabel = new Label("Completed: " + completedManga + String.format(" (%.1f%%)",
+                totalManga > 0 ? (double) completedManga / totalManga * 100 : 0));
+        Label inProgressLabel = new Label("In Progress: " + inProgressManga + String.format(" (%.1f%%)",
+                totalManga > 0 ? (double) inProgressManga / totalManga * 100 : 0));
+        Label unreadLabel = new Label("Unread: " + unreadManga + String.format(" (%.1f%%)",
+                totalManga > 0 ? (double) unreadManga / totalManga * 100 : 0));
+        Label averageLabel = new Label(String.format("Average Progress: %.1f%%", averageProgress));
+
+        // Style the labels
+        String labelStyle = "-fx-font-size: 14px; -fx-text-fill: #e0e0e0;";
+        totalLabel.setStyle(labelStyle + " -fx-font-weight: bold;");
+        completedLabel.setStyle(labelStyle);
+        inProgressLabel.setStyle(labelStyle);
+        unreadLabel.setStyle(labelStyle);
+        averageLabel.setStyle(labelStyle + " -fx-font-weight: bold;");
+
+        // Add buttons for progress actions
+        HBox buttonBox = new HBox(10);
+        buttonBox.setAlignment(Pos.CENTER);
+
+        Button resetAllButton = new Button("Reset All Progress");
+        resetAllButton.setOnAction(e -> {
+            Alert confirmReset = new Alert(Alert.AlertType.CONFIRMATION);
+            confirmReset.setTitle("Reset Progress");
+            confirmReset.setHeaderText("Reset all reading progress?");
+            confirmReset.setContentText("This will mark all manga as unread and remove all progress. This cannot be undone.");
+
+            confirmReset.showAndWait().ifPresent(result -> {
+                if (result == ButtonType.OK) {
+                    resetAllProgress();
+                    dialog.close();
+                    showProgressDialog(); // Reopen with updated stats
+                }
+            });
+        });
+
+        Button refreshButton = new Button("Refresh");
+        refreshButton.setOnAction(e -> {
+            dialog.close();
+            showProgressDialog(); // Reopen with updated stats
+        });
+
+        buttonBox.getChildren().addAll(refreshButton, resetAllButton);
+
+        content.getChildren().addAll(
+                totalLabel,
+                new Separator(),
+                completedLabel,
+                inProgressLabel,
+                unreadLabel,
+                new Separator(),
+                averageLabel,
+                new Separator(),
+                buttonBox
+        );
+
+        dialog.getDialogPane().setContent(content);
+        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        dialog.showAndWait();
+    }
+
+    private void resetAllProgress() {
+        for (MangaItem item : mainLibrary) {
+            if (item instanceof MangaSeries) {
+                MangaSeries series = (MangaSeries) item;
+                for (MangaItem seriesManga : series.getMangaFiles()) {
+                    seriesManga.resetProgress();
+                }
+            } else {
+                item.resetProgress();
+            }
+        }
+
+        // Refresh all cards to show updated progress
+        refreshAllCards();
+
+        // Save the changes
+        DataPersistence.saveLibrary(this);
+
+        Alert success = new Alert(Alert.AlertType.INFORMATION);
+        success.setTitle("Progress Reset");
+        success.setHeaderText(null);
+        success.setContentText("All reading progress has been reset.");
+        success.showAndWait();
+    }
+
+    private void refreshAllCards() {
+        for (javafx.scene.Node node : gridView.getChildren()) {
+            if (node instanceof MangaCard) {
+                MangaCard card = (MangaCard) node;
+                card.refreshProgress();
+            }
+        }
     }
 
     private void loadPreferences() {
@@ -674,6 +826,53 @@ public class LibraryController {
             currentCoverPreview.setPreserveRatio(true);
         }
 
+        // Progress management section
+        VBox progressSection = new VBox(10);
+        progressSection.setPadding(new Insets(10, 0, 0, 0));
+
+        Label progressLabel = new Label("Reading Progress:");
+        progressLabel.setStyle("-fx-font-weight: bold;");
+
+        if (item.hasBeenRead()) {
+            Label currentProgressLabel = new Label(String.format(
+                    "Current: Page %d of %d (%.1f%% complete)",
+                    item.getCurrentPage() + 1,
+                    item.getTotalPages(),
+                    item.getReadingProgress() * 100
+            ));
+
+            Button resetProgressBtn = new Button("Reset Progress");
+            resetProgressBtn.setOnAction(e -> {
+                Alert confirmReset = new Alert(Alert.AlertType.CONFIRMATION);
+                confirmReset.setTitle("Reset Progress");
+                confirmReset.setHeaderText("Reset reading progress for this item?");
+                confirmReset.setContentText("This will mark the item as unread and remove all progress.");
+
+                confirmReset.showAndWait().ifPresent(result -> {
+                    if (result == ButtonType.OK) {
+                        item.resetProgress();
+                        currentProgressLabel.setText("Progress has been reset");
+                        resetProgressBtn.setDisable(true);
+                    }
+                });
+            });
+
+            Button markCompletedBtn = new Button("Mark as Completed");
+            markCompletedBtn.setOnAction(e -> {
+                item.markAsCompleted();
+                currentProgressLabel.setText("Marked as completed");
+                markCompletedBtn.setDisable(true);
+            });
+
+            HBox progressButtons = new HBox(10);
+            progressButtons.getChildren().addAll(resetProgressBtn, markCompletedBtn);
+
+            progressSection.getChildren().addAll(progressLabel, currentProgressLabel, progressButtons);
+        } else {
+            Label noProgressLabel = new Label("No reading progress yet");
+            progressSection.getChildren().addAll(progressLabel, noProgressLabel);
+        }
+
         // Layout
         grid.add(new Label("Title:"), 0, 0);
         grid.add(titleField, 1, 0);
@@ -684,6 +883,8 @@ public class LibraryController {
             grid.add(new Label("Current:"), 0, 3);
             grid.add(currentCoverPreview, 1, 3);
         }
+        grid.add(new Separator(), 0, 4, 2, 1);
+        grid.add(progressSection, 0, 5, 2, 1);
 
         dialog.getDialogPane().setContent(grid);
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
@@ -727,7 +928,7 @@ public class LibraryController {
                     refreshGrid();
 
                     // Save the updated library
-                    com.mangaviewer.util.DataPersistence.saveLibrary(this);
+                    DataPersistence.saveLibrary(this);
 
                     // Show success message
                     Alert success = new Alert(Alert.AlertType.INFORMATION);
@@ -793,6 +994,23 @@ public class LibraryController {
         // Open the manga viewer
         MangaViewer viewer = new MangaViewer(manga, primaryStage);
         viewer.show();
+
+        // Set up a callback to refresh the card when the viewer closes
+        viewer.getViewerStage().setOnHidden(e -> {
+            // Find and refresh the specific card for this manga
+            for (javafx.scene.Node node : gridView.getChildren()) {
+                if (node instanceof MangaCard) {
+                    MangaCard card = (MangaCard) node;
+                    if (card.getMangaItem() == manga) {
+                        card.refreshProgress();
+                        break;
+                    }
+                }
+            }
+
+            // Save the library to persist any progress changes
+            DataPersistence.saveLibrary(this);
+        });
     }
 
     private void clearLibrary() {

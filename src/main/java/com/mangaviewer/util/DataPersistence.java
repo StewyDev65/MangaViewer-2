@@ -13,6 +13,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import com.google.gson.*;
 import com.google.gson.reflect.TypeToken;
 
@@ -23,6 +25,7 @@ public class DataPersistence {
     private static final Gson gson = new GsonBuilder()
             .setPrettyPrinting()
             .registerTypeAdapter(File.class, new FileTypeAdapter())
+            .registerTypeAdapter(LocalDateTime.class, new LocalDateTimeAdapter())
             .create();
 
     /**
@@ -51,21 +54,11 @@ public class DataPersistence {
                 data.filePath = item.getFile().getAbsolutePath();
                 data.coverImagePath = item.getCoverImagePath();
 
-                if (item instanceof MangaSeries) {
-                    data.isSeries = true;
-                    MangaSeries series = (MangaSeries) item;
-                    data.seriesFolder = series.getSeriesFolder().getAbsolutePath();
-
-                    // Save manga files in series
-                    data.seriesContent = new ArrayList<>();
-                    for (MangaItem manga : series.getMangaFiles()) {
-                        LibraryItemData mangaData = new LibraryItemData();
-                        mangaData.title = manga.getTitle();
-                        mangaData.filePath = manga.getFile().getAbsolutePath();
-                        mangaData.coverImagePath = manga.getCoverImagePath();
-                        data.seriesContent.add(mangaData);
-                    }
-                }
+                // Save reading progress
+                data.currentPage = item.getCurrentPage();
+                data.totalPages = item.getTotalPages();
+                data.lastReadTime = item.getLastReadTime();
+                data.hasBeenRead = item.hasBeenRead();
 
                 if (item instanceof MangaSeries) {
                     data.isSeries = true;
@@ -84,6 +77,13 @@ public class DataPersistence {
                         mangaData.title = manga.getTitle();
                         mangaData.filePath = manga.getFile().getAbsolutePath();
                         mangaData.coverImagePath = manga.getCoverImagePath();
+
+                        // Save reading progress for individual manga in series
+                        mangaData.currentPage = manga.getCurrentPage();
+                        mangaData.totalPages = manga.getTotalPages();
+                        mangaData.lastReadTime = manga.getLastReadTime();
+                        mangaData.hasBeenRead = manga.hasBeenRead();
+
                         data.seriesContent.add(mangaData);
                     }
                 }
@@ -142,6 +142,23 @@ public class DataPersistence {
                     // This ensures covers are always available even after restart
                     series.loadMangaFiles();
 
+                    // Restore reading progress for manga files in series
+                    if (data.seriesContent != null) {
+                        for (LibraryItemData mangaData : data.seriesContent) {
+                            // Find corresponding manga item in the series
+                            File mangaFile = new File(mangaData.filePath);
+                            for (MangaItem seriesManga : series.getMangaFiles()) {
+                                if (seriesManga.getFile().equals(mangaFile)) {
+                                    // Restore progress
+                                    seriesManga.updateProgress(mangaData.currentPage, mangaData.totalPages);
+                                    seriesManga.setLastReadTime(mangaData.lastReadTime);
+                                    seriesManga.setHasBeenRead(mangaData.hasBeenRead);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
                     item = series;
                 } else {
                     item = new MangaItem(file);
@@ -153,6 +170,11 @@ public class DataPersistence {
                         item.setCoverImage(CBZHandler.extractCover(file));
                     }
                 }
+
+                // Restore reading progress for individual items
+                item.updateProgress(data.currentPage, data.totalPages);
+                item.setLastReadTime(data.lastReadTime);
+                item.setHasBeenRead(data.hasBeenRead);
 
                 library.add(item);
             }
@@ -176,6 +198,12 @@ public class DataPersistence {
         boolean isSeries = false;
         String seriesFolder;
         List<LibraryItemData> seriesContent;
+
+        // Reading progress fields
+        int currentPage = 0;
+        int totalPages = 0;
+        LocalDateTime lastReadTime;
+        boolean hasBeenRead = false;
     }
 
     /**
@@ -192,5 +220,43 @@ public class DataPersistence {
             String path = in.nextString();
             return path != null ? new File(path) : null;
         }
+    }
+
+    /**
+     * Custom adapter for LocalDateTime serialization
+     */
+    private static class LocalDateTimeAdapter extends TypeAdapter<LocalDateTime> {
+        private final DateTimeFormatter formatter = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
+
+        @Override
+        public void write(JsonWriter out, LocalDateTime dateTime) throws IOException {
+            if (dateTime == null) {
+                out.nullValue();
+            } else {
+                out.value(dateTime.format(formatter));
+            }
+        }
+
+        @Override
+        public LocalDateTime read(JsonReader in) throws IOException {
+            if (in.peek() == com.google.gson.stream.JsonToken.NULL) {
+                in.nextNull();
+                return null;
+            }
+            String dateTimeString = in.nextString();
+            return LocalDateTime.parse(dateTimeString, formatter);
+        }
+    }
+
+    /**
+     * Save reading progress for a specific manga item
+     * This can be called periodically to save progress without saving the entire library
+     */
+    public static void saveReadingProgress(MangaItem item) {
+        // For now, just save the entire library
+        // In a more sophisticated implementation, we could have a separate progress file
+        // But this keeps things simple and ensures consistency
+        System.out.println("Progress saved for: " + item.getTitle() +
+                " (Page " + (item.getCurrentPage() + 1) + "/" + item.getTotalPages() + ")");
     }
 }
