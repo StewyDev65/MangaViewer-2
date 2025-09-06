@@ -863,10 +863,6 @@ public class MangaViewer {
     }
 
     private void displayTwoPages(int index) {
-        // Implementation for two-page display
-        // This would follow the same logic as your original implementation
-        // but I'll provide a simplified version here
-
         if (pageViewRight != null) {
             pageViewRight.setImage(pages.get(index).getImage());
             pageViewRight.setScaleX(1.0);
@@ -875,7 +871,8 @@ public class MangaViewer {
             pageViewRight.setTranslateY(0);
         }
 
-        if (index + 1 < pages.size() && pageViewLeft != null) {
+        // Check if the next page exists and is NOT a double spread
+        if (index + 1 < pages.size() && !pages.get(index + 1).isDoubleSpread() && pageViewLeft != null) {
             pageViewLeft.setImage(pages.get(index + 1).getImage());
             pageViewLeft.setScaleX(1.0);
             pageViewLeft.setScaleY(1.0);
@@ -885,6 +882,7 @@ public class MangaViewer {
             pageIndicator.setText(String.format("Pages %d-%d / %d",
                     index + 1, index + 2, pages.size()));
         } else {
+            // Show only the single page if next page doesn't exist or is a double spread
             if (pageViewLeft != null) {
                 pageViewLeft.setImage(null);
             }
@@ -893,6 +891,90 @@ public class MangaViewer {
         }
     }
 
+    /**
+     * Determine what the next page index should be when moving forward
+     */
+    private int getNextPageIndex(int currentIndex) {
+        if (currentIndex >= pages.size() - 1) {
+            return pages.size(); // Beyond end
+        }
+
+        PageInfo currentPage = pages.get(currentIndex);
+
+        if (currentPage.isDoubleSpread()) {
+            // From a spread, go to the next page
+            return currentIndex + 1;
+        } else {
+            // From regular page(s), check if we're showing a pair
+            if (currentIndex + 1 < pages.size() && !pages.get(currentIndex + 1).isDoubleSpread()) {
+                // We're showing two pages, advance by 2
+                return currentIndex + 2;
+            } else {
+                // We're showing just one page, advance by 1
+                return currentIndex + 1;
+            }
+        }
+    }
+
+    /**
+     * Determine what the previous page index should be when moving backward
+     */
+    private int getPreviousPageIndex(int currentIndex) {
+        if (currentIndex <= 0) {
+            return -1; // Before beginning
+        }
+
+        PageInfo currentPage = pages.get(currentIndex);
+
+        if (currentPage.isDoubleSpread()) {
+            // From a spread, we need to go back to what was displayed before
+            return findPreviousDisplayIndex(currentIndex - 1);
+        } else {
+            // From regular page(s), check if we're showing a pair
+            if (currentIndex + 1 < pages.size() && !pages.get(currentIndex + 1).isDoubleSpread()) {
+                // We're showing two pages, need to find what was before this pair
+                return findPreviousDisplayIndex(currentIndex - 1);
+            } else {
+                // We're showing just one page, go back by 1
+                return findPreviousDisplayIndex(currentIndex - 1);
+            }
+        }
+    }
+
+    /**
+     * Find the appropriate display index for the given page index
+     * This determines the starting index for what should be displayed
+     */
+    private int findPreviousDisplayIndex(int pageIndex) {
+        if (pageIndex < 0) {
+            return -1;
+        }
+
+        if (pageIndex >= pages.size()) {
+            pageIndex = pages.size() - 1;
+        }
+
+        PageInfo page = pages.get(pageIndex);
+
+        if (page.isDoubleSpread()) {
+            // If this page is a spread, display it
+            return pageIndex;
+        } else {
+            // For regular pages, we want to show pairs when possible
+            // Check if we can pair this page with the previous one
+            if (pageIndex > 0 && !pages.get(pageIndex - 1).isDoubleSpread()) {
+                // Previous page is also regular, so show the pair starting from previous
+                return pageIndex - 1;
+            } else {
+                // Previous page is a spread or doesn't exist, show this page alone
+                return pageIndex;
+            }
+        }
+    }
+
+    /**
+     * Find the next non-spread page starting from the given index
+     */
     private int findNextNonSpreadPage(int fromIndex) {
         for (int i = fromIndex + 1; i < pages.size(); i++) {
             if (!pages.get(i).isDoubleSpread()) {
@@ -902,6 +984,9 @@ public class MangaViewer {
         return -1;
     }
 
+    /**
+     * Find the previous non-spread page starting from the given index
+     */
     private int findPreviousNonSpreadPage(int fromIndex) {
         for (int i = fromIndex - 1; i >= 0; i--) {
             if (!pages.get(i).isDoubleSpread()) {
@@ -912,7 +997,9 @@ public class MangaViewer {
     }
 
     private void nextPage() {
-        if (currentPageIndex >= pages.size() - 1) {
+        int nextIndex = getNextPageIndex(currentPageIndex);
+
+        if (nextIndex >= pages.size()) {
             if (!manga.isCompleted()) {
                 manga.markAsCompleted();
                 showCompletionDialog();
@@ -920,61 +1007,32 @@ public class MangaViewer {
             return;
         }
 
-        if (twoPageMode) {
-            PageInfo currentPage = pages.get(currentPageIndex);
-            if (currentPage.isDoubleSpread()) {
-                displayPage(currentPageIndex + 1);
-            } else {
-                int nextIndex = findNextNonSpreadPage(currentPageIndex);
-                if (nextIndex != -1 && nextIndex < pages.size()) {
-                    for (int i = currentPageIndex + 1; i < nextIndex; i++) {
-                        if (pages.get(i).isDoubleSpread()) {
-                            displayPage(i);
-                            return;
-                        }
-                    }
-                    displayPage(nextIndex + 1 < pages.size() ? nextIndex + 1 : nextIndex);
-                } else {
-                    if (currentPageIndex + 1 < pages.size()) {
-                        displayPage(currentPageIndex + 1);
-                    }
-                }
-            }
-        } else {
-            displayPage(currentPageIndex + 1);
-        }
+        displayPage(nextIndex);
     }
 
     private void previousPage() {
-        if (currentPageIndex <= 0) {
+        int prevIndex = getPreviousPageIndex(currentPageIndex);
+
+        if (prevIndex < 0) {
             return;
         }
 
-        if (twoPageMode) {
-            PageInfo currentPage = pages.get(currentPageIndex);
-            if (currentPage.isDoubleSpread()) {
-                displayPage(currentPageIndex - 1);
-            } else {
-                if (currentPageIndex > 0 && pages.get(currentPageIndex - 1).isDoubleSpread()) {
-                    displayPage(currentPageIndex - 1);
-                } else {
-                    int prevIndex = findPreviousNonSpreadPage(currentPageIndex);
-                    if (prevIndex >= 0) {
-                        for (int i = currentPageIndex - 1; i > prevIndex; i--) {
-                            if (pages.get(i).isDoubleSpread()) {
-                                displayPage(i);
-                                return;
-                            }
-                        }
-                        int prevPairStart = findPreviousNonSpreadPage(prevIndex);
-                        displayPage(prevPairStart >= 0 ? prevPairStart : 0);
-                    } else {
-                        displayPage(0);
-                    }
-                }
-            }
+        displayPage(prevIndex);
+    }
+
+    /**
+     * Find the appropriate starting index for a pair that includes the given page index
+     */
+    private int findPairStart(int pageIndex) {
+        if (pageIndex <= 0) {
+            return 0;
+        }
+
+        // Check if the previous page exists and is not a spread
+        if (pageIndex - 1 >= 0 && !pages.get(pageIndex - 1).isDoubleSpread()) {
+            return pageIndex - 1;
         } else {
-            displayPage(currentPageIndex - 1);
+            return pageIndex;
         }
     }
 
