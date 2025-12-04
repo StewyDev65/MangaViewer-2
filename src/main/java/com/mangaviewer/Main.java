@@ -3,6 +3,7 @@ package com.mangaviewer;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
+import javafx.scene.image.Image;
 import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import com.mangaviewer.controller.LibraryController;
@@ -15,6 +16,8 @@ public class Main extends Application {
     @Override
     public void start(Stage primaryStage) {
         try {
+            primaryStage.getIcons().add(new Image(getClass().getResourceAsStream("/images/app-icon.png")));
+
             // Create the main layout
             BorderPane root = new BorderPane();
 
